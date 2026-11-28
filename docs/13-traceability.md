@@ -33,6 +33,26 @@
 | [NFR-03](11-srs.md#nfr-03) | UC-09、UC-12、UC-22 | [#47 隔离活动并阻止无授权交付](https://github.com/Jdeciderz23/frame-and-say/issues/47) | `lzndXJ` | [3](https://github.com/Jdeciderz23/frame-and-say/milestone/3) |
 | [NFR-04](11-srs.md#nfr-04) | UC-03、UC-09 | [#48 复现构建并从连接失败恢复](https://github.com/Jdeciderz23/frame-and-say/issues/48) | `zqjiejie` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 
+## 核心用例的分析模型与实测
+
+第 4 课用合照 V2 上的三个选择走查评分和授权，再用四个候选版本走查推荐。以下模型供组内互查，评审与签字进度见[基线任务 #19](https://github.com/Jdeciderz23/frame-and-say/issues/19)，各模块分工见[周计划 #75](https://github.com/Jdeciderz23/frame-and-say/issues/75)。
+
+| 需求与用例 | 图中要核对的关系或操作 | 任务与验证记录 |
+|---|---|---|
+| [US-05 · UC-11 记录并修改本人评分](11-srs.md#uc-11) | 活动成员对一个照片版本最多保留一条个人评分。未评分时没有记录，提交「一般」后值为 `0`。修改名单不影响该版本上的评分。 | [#31](https://github.com/Jdeciderz23/frame-and-say/issues/31) · [手机刷新后读回 0，另一张照片仍未评](design/dark-photo-viewer-validation.md#第一轮实测) · [评分替换和修订测试](../backend/src/test/java/com/groupphoto/consensus/photo/PhotoWorkflowIntegrationTest.java) |
+| [US-06 · UC-12 分别决定两种分享用途](11-srs.md#uc-12) | 同一版本、名单修订和出镜成员，群内、公开各有一个决定状态。在合照 V2 上分别提交 `ALLOW` 和 `DENY` 后，两项可独立读回。新版本或新的名单修订需要重新确认。 | [#32](https://github.com/Jdeciderz23/frame-and-say/issues/32) · [手机两用途、取消和非出镜者实测](design/dark-photo-viewer-validation.md#第一轮实测) · [两身份与修订测试](../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java) |
+| [US-08 · UC-15 获得符合用途的推荐组合](11-srs.md#uc-15) | 发起人指定用途和目标张数。授权策略给出每个候选版本在当前修订下的资格。选片时先过滤，再比较合格版本的成员评分。目标为两张时，四候选示例连续两次都按 V1、V2 返回。 | [#35](https://github.com/Jdeciderz23/frame-and-say/issues/35) · [四候选输入和实测](https://github.com/Jdeciderz23/frame-and-say/blob/140e413e2340fdaa4b25eb9311f7d999e20a8ab8/models/recommendation-sequence.md) · [主线候选过滤与确定性测试](../backend/src/test/java/com/groupphoto/consensus/recommendation/FairSelectorTest.java) |
+
+| 模型 | 课堂查看 | 可编辑源文件 |
+|---|---|---|
+| 相册分析类图 | [放大查看关系与多重性](../models/previews/album-analysis.png) | [Mermaid 类图](../models/album-analysis.mmd) |
+| 出镜者按用途决定的状态图 | [查看提交、改选和旧修订失效](../models/previews/consent-state.png) | [Mermaid 状态图](../models/consent-state.mmd) |
+| 发起推荐的顺序图 | [查看四个候选的筛选过程](../models/previews/recommendation-sequence.png) | [Mermaid 顺序图](../models/recommendation-sequence.mmd) |
+
+**类图读法。** 每场活动从一位发起人开始，角色属于该场活动的成员关系。每张照片从一个版本开始。新版本的名单从未确认的修订 0 开始。发起人首次确认空名单也会产生新修订。每条出镜条目只属于本活动的一名成员和一个名单修订，可分别记录群内和公开决定。已确认空名单与尚未确认的名单会得到不同的用途资格。[成员与版本数据约束](../backend/src/main/resources/db/migration/V2__photo_preferences_and_consent.sql) · [用途资格规则](../backend/src/main/java/com/groupphoto/consensus/authorization/Publications.java)
+
+**复核记录（2026-11-29）。** 在主线 `7cdef73` 复跑评分、授权和推荐共 26 项测试。另在 #79 的提交 `140e413` 复跑一次四候选契约测试，覆盖同一输入连续两次选择。两组均通过。顺序图沿用该提交的图源。推荐 HTTP 入口在契约中仍标为 `planned`。状态图按现有接口与测试整理，#32 继续跟进模块复核。[推荐契约](api/recommendation-dto.md) · [顺序图提交 PR #79](https://github.com/Jdeciderz23/frame-and-say/pull/79)
+
 ## 首批故事的完整使用路径
 
 原故事可包含多个操作。下表保留十条原始叙事与拆分后用例的联系；上表的每张卡负责一项可验收的交付。

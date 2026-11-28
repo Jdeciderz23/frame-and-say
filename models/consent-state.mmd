@@ -1,0 +1,29 @@
+%% UC-12、UC-13。一个实例对应一个版本、名单修订、出镜成员和用途。
+stateDiagram-v2
+    direction LR
+    state "当前版本与名单修订" as Current {
+        direction TB
+        state "待确认 PENDING" as Pending
+        state "已允许 ALLOW" as Allowed
+        state "已拒绝 DENY" as Denied
+        [*] --> Pending
+        Pending --> Allowed : 本人提交允许
+        Pending --> Denied : 本人提交拒绝
+        Allowed --> Denied : 本人改为拒绝
+        Denied --> Allowed : 本人改为允许
+    }
+    state "原决定退出当前资格计算" as Superseded
+    [*] --> Current : 名单已确认且包含本人
+    Current --> Superseded : 名单产生新修订或当前版本被替换
+    Superseded --> [*]
+
+    note right of Current
+        群内分享与公开发布各有独立状态。
+        取消或关闭面板保持已保存值。
+        同一已确认名单重复提交保持原修订。
+        当前名单外的成员提交返回 403。
+    end note
+    note right of Superseded
+        过期版本或过期修订的写入返回 409。
+        新名单确认后，仍在名单中的成员重新决定。
+    end note

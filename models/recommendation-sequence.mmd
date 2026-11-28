@@ -1,0 +1,21 @@
+%% UC-15。图源沿用 #79（140e413）中的 Mermaid 顺序图。
+sequenceDiagram
+    autonumber
+    actor O as 发起人
+    participant UC as 推荐应用用例
+    participant AUTH as 授权策略<br/>Publications
+    participant ALG as 公平选片<br/>FairSelector
+
+    O->>UC: 发起推荐(eventId, purpose=INTERNAL_SHARE, requestedCount=2)
+    loop 每个候选版本 V1..V4
+        UC->>AUTH: evaluate(rosterConfirmed, requiredConsents)
+        AUTH-->>UC: Eligibility(eligible, reason)
+    end
+    UC->>UC: 构造 SelectionInput(4 候选 + 完整评分矩阵)
+    UC->>ALG: select(input)
+    ALG->>ALG: requireValid(input) 结构校验
+    ALG->>ALG: CandidateFilter.filter 排除 V3(待确认)、V4(被拒)
+    Note over ALG: 仅 V1、V2 进入可选集合<br/>V3→CONSENT_PENDING，V4→CONSENT_DENIED
+    ALG->>ALG: 贪心 max-min 选出 2 张 → V1、V2
+    ALG-->>UC: SelectionResult(selected=[V1,V2], complete=true, reasons)
+    UC-->>O: 返回候选与汇总原因

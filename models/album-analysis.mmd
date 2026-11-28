@@ -1,0 +1,58 @@
+classDiagram
+    direction LR
+    class Event["活动"] {
+        活动标识
+        目标张数
+    }
+    class Member["活动成员"] {
+        用户标识
+        活动内角色
+    }
+    class Photo["照片"] {
+        照片标识
+        保存新版本()
+    }
+    class Version["照片版本"] {
+        版本标识
+        版本号
+    }
+    class Roster["出镜名单修订"] {
+        修订号
+        是否已确认
+    }
+    class Subject["出镜条目"]
+    class Rating["个人评分"] {
+        分值
+        修改评分()
+    }
+    class Consent["分享决定"] {
+        用途
+        允许或拒绝
+        修改本人决定()
+    }
+    class Eligibility["用途资格"] {
+        用途
+        是否合格
+        汇总原因
+    }
+    class Recommendation["推荐组合"] {
+        用途
+        请求张数
+        有序的入选版本
+        是否达到目标
+    }
+
+    Event "1" *-- "1..*" Member : 包含
+    Event "1" *-- "0..*" Photo : 收录
+    Photo "1" *-- "1..*" Version : 保留
+    Version "1" *-- "1..*" Roster : 修订
+    Roster "1" *-- "0..*" Subject : 列出
+    Member "1" -- "0..*" Subject : 出镜
+    Subject "1" *-- "0..2" Consent : 分用途作出决定
+    Member "1" -- "0..*" Rating : 给分
+    Version "1" -- "0..*" Rating : 获评
+    Event "1" -- "0..*" Recommendation : 发起人请求
+    Roster "1" -- "0..2" Eligibility : 按用途评估
+    Eligibility ..> Consent : 汇总本修订的决定
+    Recommendation ..> Eligibility : 筛选候选版本
+    Recommendation ..> Rating : 比较合格版本的评分
