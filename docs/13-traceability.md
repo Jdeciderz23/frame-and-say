@@ -35,7 +35,7 @@
 
 ## 核心用例的分析模型与实测
 
-第 4 课用合照 V2 上的三个选择走查评分和授权，再用四个候选版本走查推荐。以下模型供组内互查，评审与签字进度见[基线任务 #19](https://github.com/Jdeciderz23/frame-and-say/issues/19)，各模块分工见[周计划 #75](https://github.com/Jdeciderz23/frame-and-say/issues/75)。
+第 4 课用合照 V2 上的三个选择走查评分和授权，再用四个候选版本走查推荐。以下模型供组内互查。项目需求基线和模块分工分别记录在[基线任务 #19](https://github.com/Jdeciderz23/frame-and-say/issues/19)和[周计划 #75](https://github.com/Jdeciderz23/frame-and-say/issues/75)。
 
 | 需求与用例 | 图中要核对的关系或操作 | 任务与验证记录 |
 |---|---|---|
