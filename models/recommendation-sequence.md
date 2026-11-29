@@ -4,32 +4,13 @@
 
 本图覆盖「发起推荐 → 读取有效授权 → 返回候选」的完整链路。示例固定为一个用途（`INTERNAL_SHARE`）、目标两张、四个候选版本：两个已获全员许可、一个待确认、一个被拒且评分最高。授权结论只能由授权策略给出，选片算法只读取、不重算。
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor O as 发起人
-    participant UC as 推荐应用用例
-    participant AUTH as 授权策略<br/>Publications
-    participant ALG as 公平选片<br/>FairSelector
+![UC-15 从逐候选读取用途授权到确定推荐组合](previews/recommendation-sequence.png)
 
-    O->>UC: 发起推荐(eventId, purpose=INTERNAL_SHARE, requestedCount=2)
-    loop 每个候选版本 V1..V4
-        UC->>AUTH: evaluate(rosterConfirmed, requiredConsents)
-        AUTH-->>UC: Eligibility(eligible, reason)
-    end
-    UC->>UC: 构造 SelectionInput(4 候选 + 完整评分矩阵)
-    UC->>ALG: select(input)
-    ALG->>ALG: requireValid(input) 结构校验
-    ALG->>ALG: CandidateFilter.filter 排除 V3(待确认)、V4(被拒)
-    Note over ALG: 仅 V1、V2 进入可选集合<br/>V3→CONSENT_PENDING，V4→CONSENT_DENIED
-    ALG->>ALG: 贪心 max-min 选出 2 张 → V1、V2
-    ALG-->>UC: SelectionResult(selected=[V1,V2], complete=true, reasons)
-    UC-->>O: 返回候选与汇总原因
-```
+[可编辑的 Mermaid 顺序图](recommendation-sequence.mmd)
 
 ## 验收场景
 
-四个候选版本对应四种授权结论：
+本例为四个候选版本预设以下资格和评分：
 
 | 版本 | 授权结论 | 评分（成员 a/b/c） | 结果 |
 |---|---|---|---|
@@ -42,7 +23,7 @@ V4 评分总和最高（3），但被拒后仍被硬约束排除；V3 待确认�
 
 ## 输入 / 预期 / 实测
 
-契约测试见 `FairSelectorTest.issue35TwoEligibleOfFourVersionsAreSelectedDeterministically`。
+选片契约测试 `FairSelectorTest.issue35TwoEligibleOfFourVersionsAreSelectedDeterministically` 预置下表中的候选资格，验证过滤、选择和两次运行的顺序。授权读取另由 `purposesAreIndependentAndRevocationChangesEligibility` 和 `rosterChangeRequiresRefreshAndNewExplicitDecisions` 覆盖。[授权边界集成测试](../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java)
 
 | 项 | 值 |
 |---|---|
@@ -55,7 +36,8 @@ V4 评分总和最高（3），但被拒后仍被硬约束排除；V3 待确认�
 | 需求 | 用例 | 模型元素（本图消息/生命线） | 代码 |
 |---|---|---|---|
 | US-08 | UC-15 | 发起推荐（发起人 → 应用用例） | 选片接口草案 `POST /api/events/{eventId}/selections`（OpenAPI `planned`） |
-| | | 读取有效授权（`evaluate`） | [`Publications.evaluate`](../backend/src/main/java/com/groupphoto/consensus/authorization/Publications.java) |
+| | | 逐候选核对发起人和当前版本，按当前名单修订、出镜者和请求用途读取决定 | [`ConsentService.evaluateForRecommendation`](../backend/src/main/java/com/groupphoto/consensus/authorization/ConsentService.java) |
+| | | 按名单确认状态和所读决定汇总候选资格（`evaluate`） | [`Publications.evaluate`](../backend/src/main/java/com/groupphoto/consensus/authorization/Publications.java) |
 | | | 结构校验（`requireValid`） | [`SelectionInputValidator`](../backend/src/main/java/com/groupphoto/consensus/recommendation/SelectionInputValidator.java) |
 | | | 候选过滤（排除待确认/被拒） | [`CandidateFilter.filter`](../backend/src/main/java/com/groupphoto/consensus/recommendation/CandidateFilter.java) |
 | | | 公平选择（贪心 max-min） | [`FairSelector.select`](../backend/src/main/java/com/groupphoto/consensus/recommendation/FairSelector.java) |
