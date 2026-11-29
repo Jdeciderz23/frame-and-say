@@ -24,6 +24,7 @@ it('reads the committed target on re-entry before the original PUT response arri
   await bookEditor.refreshIfUncertain()
   await tripEditor.refreshIfUncertain()
   expect(tripEditor.saving).toBe(true)
+  expect(tripEditor.uncertain).toBe(true)
   expect(trip.desiredPhotoCount).toBe(4)
   expect(book.desiredPhotoCount).toBe(2)
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/events/trip/selection-target', '/api/events'])
@@ -45,4 +46,27 @@ it('discards a stale read that finishes after the PUT has been acknowledged', as
   get.resolve(Response.json([{ ...trip, desiredPhotoCount: 3 }]))
   await reading
   expect(trip.desiredPhotoCount).toBe(4)
+})
+
+it('ends reconciliation only after a failed PUT reads back the submitted target', async () => {
+  const trip: AlbumEvent = { id: 'trip', name: '秋游', memberRole: 'ORGANIZER', desiredPhotoCount: 3 }
+  const editor = selectionTargetEditor(trip, 'organizer', new AbortController().signal)
+  const fetchMock = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 504 }))
+    .mockResolvedValueOnce(Response.json([trip]))
+    .mockResolvedValueOnce(Response.json([{ ...trip, desiredPhotoCount: 5 }]))
+  vi.stubGlobal('fetch', fetchMock)
+
+  await editor.save(5)
+  expect(editor.uncertain).toBe(true)
+  await editor.refreshIfUncertain()
+  expect(trip.desiredPhotoCount).toBe(3)
+  expect(editor.uncertain).toBe(true)
+
+  await editor.refreshIfUncertain()
+  expect(trip.desiredPhotoCount).toBe(5)
+  expect(editor.uncertain).toBe(false)
+  expect(editor.error).toBe('')
+  await editor.refreshIfUncertain()
+  expect(fetchMock).toHaveBeenCalledTimes(3)
 })
