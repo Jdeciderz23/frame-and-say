@@ -3,6 +3,7 @@ import { AlbumRequestError, albumError, listEvents, setSelectionTarget, type Alb
 
 export function selectionTargetEditor(event: AlbumEvent, token: string, session: AbortSignal) {
   let revision = 0
+  let submittedTarget: number
   const state = reactive({
     saving: false, loading: false, uncertain: false, error: '', message: '',
     async refreshIfUncertain() {
@@ -15,6 +16,10 @@ export function selectionTargetEditor(event: AlbumEvent, token: string, session:
         if (!latest) throw new Error('活动不可用')
         event.desiredPhotoCount = latest.desiredPhotoCount
         state.error = ''
+        if (!state.saving && latest.desiredPhotoCount === submittedTarget) {
+          state.uncertain = false
+          state.message = '已核对当前选片目标。'
+        }
       } catch (error) {
         if (!session.aborted && revision === atStart) state.error = albumError(error)
       } finally {
@@ -31,6 +36,7 @@ export function selectionTargetEditor(event: AlbumEvent, token: string, session:
       }
       state.saving = true
       state.uncertain = true
+      submittedTarget = count
       try {
         await setSelectionTarget(event.id, count, token, session)
         if (session.aborted) return
