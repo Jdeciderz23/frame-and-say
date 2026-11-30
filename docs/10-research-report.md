@@ -225,7 +225,7 @@ Pixieset 的官方帮助说明介绍了收藏清单、照片备注，以及下�
 - 中国大学生在线于 2026 年 9 月 24 日发布的案例文章，署名河北工程技术学院“融思政铸党魂”辅导员工作室杨思宇、谭朝思。[《同学的照片和聊天记录，可以随手发到网上吗？》](https://dxs.moe.gov.cn/zx/a/hd_qwxywlwmy_wlsypy_wlsytszn/260924/2056526.shtml)
 - Google 相册官方帮助文档。[《分享照片和视频》](https://support.google.com/photos/answer/6131416?hl=zh-Hans)
 - Pixieset 官方帮助文档。[《Pixieset and Proofing》](https://help.pixieset.com/hc/en-us/articles/115003797011-Pixieset-and-Proofing)
-- 仓库[《需求调研计划与访谈提纲》](01-research-plan.md)提供调研问题。
+- 仓库[《需求调研依据与问题提纲》](01-research-plan.md)提供调研问题。
 - 仓库[《项目启动说明》](00-project-brief.md)提供项目的初步业务范围。
 - 仓库[《技术架构》](03-architecture.md)与 [API 契约](api/openapi.yaml)提供现行的出镜名单权限与分享确认规则。
 
@@ -248,7 +248,7 @@ Pixieset 的官方帮助说明介绍了收藏清单、照片备注，以及下�
 
 ## 补充公开证据
 
-下表汇总 2026 年 11 月 21 日在 [#6](https://github.com/Jdeciderz23/frame-and-say/issues/6) 记录的三份公开资料。样本属于各原作者，均与本项目的大学活动人群有差异。当前材料可帮助选择后续访谈问题，无法据此估计本校学生中的发生比例。
+下表汇总 2026 年 11 月 21 日在 [#6](https://github.com/Jdeciderz23/frame-and-say/issues/6) 记录的三份公开资料。各项比例仅适用于原调查所列人群。团队用这些观察解释选片和分享问题的来源，并在最后一列说明据此提出的设计。
 
 | 来源及适用人群 | 原资料观察 | 本组据此提出的需求与待核实之处 |
 |---|---|---|
@@ -256,4 +256,4 @@ Pixieset 的官方帮助说明介绍了收藏清单、照片备注，以及下�
 | 微软，2019-10-09；25 国调查中的受访青少年 | 42% 对父母在社交媒体分享与本人有关的内容表示不同程度的介意。[研究发布方](https://blogs.microsoft.com/on-the-issues/2019/10/09/teens-say-parents-share-too-much-about-them-online-microsoft-study/) | US-06 让出镜者分别决定群内和公开用途。亲子分享与同伴选片的关系及用途划分仍需核实。 |
 | 英国安全互联网中心委托 Censuswide，2019；英国 2,004 名 8–17 岁受访者 | 51% 认为朋友在标记自己或分享涉及自己的照片、视频前应先征询。[调查发布方](https://saferinternet.org.uk/safer-internet-day/safer-internet-day-2019/permission-to-share-press-release) | US-06、US-07 设置本人确认入口及组织者进度视图。能展示多细的状态仍要做隐私走查。 |
 
-首批故事保留第一人称的设计场景。公平性函数、性能阈值和撤回时限属于团队提案。后续在取得同意后，以匿名纪要编号补充或修订相应故事。[故事与验收](11-srs.md) · [公开资料与后续访谈 #6](https://github.com/Jdeciderz23/frame-and-say/issues/6)
+首批故事保留第一人称的设计场景。公平性函数、性能阈值和撤回时限属于团队提案，按相应故事的验收场景和实测结果核对。[故事与验收](11-srs.md) · [公开资料调研 #6](https://github.com/Jdeciderz23/frame-and-say/issues/6)
