@@ -1,12 +1,18 @@
 package com.groupphoto.consensus.photo;
 
 import static com.groupphoto.consensus.support.SyntheticActors.ORGANIZER;
+import static com.groupphoto.consensus.support.SyntheticActors.ORGANIZER_ID;
 import static com.groupphoto.consensus.support.SyntheticActors.ORGANIZER_PROPERTY;
 import static com.groupphoto.consensus.support.SyntheticActors.PARTICIPANT;
+import static com.groupphoto.consensus.support.SyntheticActors.PARTICIPANT_ID;
 import static com.groupphoto.consensus.support.SyntheticActors.PARTICIPANT_PROPERTY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -17,6 +23,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.groupphoto.consensus.authorization.ConsentService;
+import com.groupphoto.consensus.authorization.Publications.Purpose;
+import com.groupphoto.consensus.recommendation.FairSelector;
+import com.groupphoto.consensus.recommendation.SelectionInput;
+import com.groupphoto.consensus.recommendation.SelectionResult;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -57,6 +68,7 @@ class ReviewedPhotoExportIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired ConsentService consents;
     @MockitoSpyBean LocalPhotoStorage storage;
 
     @Test
@@ -72,24 +84,49 @@ class ReviewedPhotoExportIntegrationTest {
         }
         String download = confirm(event, first, second);
 
-        byte[] zip = mvc.perform(get(download).header(HttpHeaders.AUTHORIZATION, ORGANIZER))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType("application/zip"))
-                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-                .andExpect(header().exists(HttpHeaders.CONTENT_DISPOSITION))
-                .andReturn().getResponse().getContentAsByteArray();
-        var entries = new LinkedHashMap<String, byte[]>();
-        try (var stream = new ZipInputStream(new ByteArrayInputStream(zip))) {
-            for (var entry = stream.getNextEntry(); entry != null; entry = stream.getNextEntry()) {
-                assertThat(entries.put(entry.getName(), stream.readAllBytes())).isNull();
-            }
-        }
+        var entries = exportOriginals(download);
         assertThat(entries.keySet()).containsExactly(first.versionId() + ".png", second.versionId() + ".jpg");
         assertThat(entries.get(first.versionId() + ".png")).isEqualTo(first.bytes());
         assertThat(entries.get(second.versionId() + ".jpg")).isEqualTo(second.bytes());
 
         decide(second, INTERNAL, "DENY");
         assertInvalidated(mvc.perform(get(download).param("purpose", PUBLIC).header(HttpHeaders.AUTHORIZATION, ORGANIZER)));
+    }
+
+    @Test
+    void revocationRemovesTheCandidateAndRequiresANewConfirmedSelectionBeforeDelivery() throws Exception {
+        String event = event();
+        Photo retained = upload(event, "png", 12);
+        Photo revoked = upload(event, "png", 20);
+        for (Photo photo : List.of(retained, revoked)) {
+            roster(photo, 0, "participant");
+            decide(photo, INTERNAL, "ALLOW");
+        }
+        decide(revoked, PUBLIC, "ALLOW");
+        String oldDownload = confirm(event, retained, revoked);
+        assertThat(selectForInternalSharing(event, retained, revoked).selectedPhotoVersionIds())
+                .containsExactly(revoked.versionId(), retained.versionId());
+
+        decide(revoked, INTERNAL, "DENY");
+        readConsent(revoked, INTERNAL).andExpect(status().isOk()).andExpect(jsonPath("$.decision").value("DENY"));
+        readConsent(revoked, PUBLIC).andExpect(status().isOk()).andExpect(jsonPath("$.decision").value("ALLOW"));
+        var recomputed = selectForInternalSharing(event, retained, revoked);
+        assertThat(recomputed.selectedPhotoVersionIds()).containsExactly(retained.versionId());
+        assertThat(recomputed.complete()).isFalse();
+        assertThat(recomputed.metrics().eligiblePhotoCount()).isEqualTo(1);
+        assertThat(recomputed.reasons()).contains(
+                new SelectionResult.ReasonCount(SelectionResult.ReasonCode.AUTHORIZATION_REQUIRED, 1),
+                new SelectionResult.ReasonCount(SelectionResult.ReasonCode.INSUFFICIENT_CANDIDATES, 1));
+
+        assertInvalidatedBeforePreparing(oldDownload);
+        submitConfirmation(event, retained, revoked).andExpect(status().isConflict());
+        String newDownload = confirm(event, retained);
+        assertThat(newDownload).isNotEqualTo(oldDownload);
+        var entries = exportOriginals(newDownload);
+        String retainedName = retained.versionId() + ".png";
+        assertThat(entries.keySet()).containsExactly(retainedName);
+        assertThat(entries.get(retainedName)).isEqualTo(retained.bytes());
+        assertInvalidatedBeforePreparing(oldDownload);
     }
 
     @Test
@@ -188,17 +225,22 @@ class ReviewedPhotoExportIntegrationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(header().doesNotExist(HttpHeaders.CONTENT_DISPOSITION));
 
-        uploadVersion(second);
-        assertInvalidated(mvc.perform(get(download).header(HttpHeaders.AUTHORIZATION, ORGANIZER)));
+        Photo updated = uploadVersion(second);
+        assertInvalidatedBeforePreparing(download);
 
-        String rosterOnly = confirm(event, first);
+        roster(updated, 0);
+        String rosterChanged = confirm(event, first, updated);
         roster(first, 1, "participant");
+        readConsent(first, INTERNAL).andExpect(status().isOk())
+                .andExpect(jsonPath("$.subjectRevision").value(2))
+                .andExpect(jsonPath("$.decision").value("PENDING"));
+        assertInvalidatedBeforePreparing(rosterChanged);
         mvc.perform(put(first.resource() + "/consents/me").header(HttpHeaders.AUTHORIZATION, PARTICIPANT)
                         .contentType(MediaType.APPLICATION_JSON).content(json.createObjectNode()
                                 .put("photoVersionId", first.versionId()).put("subjectRevision", 2)
                                 .put("purpose", INTERNAL).put("decision", "ALLOW").toString()))
                 .andExpect(status().isNoContent());
-        assertInvalidated(mvc.perform(get(rosterOnly).header(HttpHeaders.AUTHORIZATION, ORGANIZER)));
+        assertInvalidatedBeforePreparing(rosterChanged);
     }
 
     @Test
@@ -225,6 +267,41 @@ class ReviewedPhotoExportIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(header().doesNotExist(HttpHeaders.CONTENT_DISPOSITION))
                 .andExpect(jsonPath("$.detail").value("The confirmed selection is no longer valid; review it again"));
+    }
+
+    private void assertInvalidatedBeforePreparing(String download) throws Exception {
+        clearInvocations(storage);
+        assertInvalidated(mvc.perform(get(download).header(HttpHeaders.AUTHORIZATION, ORGANIZER)));
+        verify(storage, never()).openOriginal(any(UUID.class));
+    }
+
+    private LinkedHashMap<String, byte[]> exportOriginals(String download) throws Exception {
+        byte[] zip = mvc.perform(get(download).header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/zip"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().exists(HttpHeaders.CONTENT_DISPOSITION))
+                .andReturn().getResponse().getContentAsByteArray();
+        var entries = new LinkedHashMap<String, byte[]>();
+        try (var stream = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            for (var entry = stream.getNextEntry(); entry != null; entry = stream.getNextEntry()) {
+                assertThat(entries.put(entry.getName(), stream.readAllBytes())).isNull();
+            }
+        }
+        return entries;
+    }
+
+    private SelectionResult selectForInternalSharing(String event, Photo retained, Photo revoked) {
+        var members = List.of(new SelectionInput.EventMember(ORGANIZER_ID), new SelectionInput.EventMember(PARTICIPANT_ID));
+        var candidates = List.of(retained, revoked).stream().map(photo -> new SelectionInput.Candidate(
+                photo.photoId(), photo.versionId(), 1, consents.evaluateForRecommendation(
+                        event, photo.photoId(), photo.versionId(), ORGANIZER_ID, Purpose.INTERNAL_SHARE))).toList();
+        var preferences = List.of(
+                new SelectionInput.Preference(ORGANIZER_ID, retained.versionId(), 0),
+                new SelectionInput.Preference(ORGANIZER_ID, revoked.versionId(), 1),
+                new SelectionInput.Preference(PARTICIPANT_ID, retained.versionId(), 0),
+                new SelectionInput.Preference(PARTICIPANT_ID, revoked.versionId(), 1));
+        return FairSelector.select(new SelectionInput(event, Purpose.INTERNAL_SHARE, 2, members, candidates, preferences));
     }
 
     private String organizerOnlyEvent() throws Exception {
@@ -279,6 +356,11 @@ class ReviewedPhotoExportIntegrationTest {
         mvc.perform(put(photo.resource() + "/consents/me").header(HttpHeaders.AUTHORIZATION, PARTICIPANT)
                         .contentType(MediaType.APPLICATION_JSON).content(body.toString()))
                 .andExpect(status().isNoContent());
+    }
+
+    private ResultActions readConsent(Photo photo, String purpose) throws Exception {
+        return mvc.perform(get(photo.resource() + "/consents/me").header(HttpHeaders.AUTHORIZATION, PARTICIPANT)
+                .param("photoVersionId", photo.versionId()).param("purpose", purpose));
     }
 
     private ResultActions submitConfirmation(String event, Photo... photos) throws Exception {
