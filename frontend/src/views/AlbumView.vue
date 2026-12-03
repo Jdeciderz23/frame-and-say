@@ -42,6 +42,7 @@ const resolvingVersion = ref(false)
 const versionLinkError = ref('')
 const versionLinkRetry = ref(0)
 let photosRequest: AbortController | undefined
+let consentRefreshPath: string | undefined
 const eventId = computed(() => typeof route.query.event === 'string' ? route.query.event : '')
 const event = computed(() => events.value.find(item => item.id === eventId.value))
 const photoKey = computed(() => typeof route.query.photo === 'string' ? route.query.photo : '')
@@ -53,6 +54,10 @@ const selectedVersionId = computed(() => versionKey.value
 const activePhotoNumber = computed(() => activePhoto.value ? photos.value.indexOf(activePhoto.value) + 1 : 0)
 const photoHeading = useTemplateRef<HTMLHeadingElement>('photoHeading')
 const albumHeading = useTemplateRef<HTMLHeadingElement>('albumHeading')
+
+watch([() => route.fullPath, token], () => {
+  consentRefreshPath = undefined
+}, { flush: 'sync' })
 
 watch(activePhoto, (photo, previousPhoto) => {
   if (photo) photoHeading.value?.focus()
@@ -150,6 +155,14 @@ async function refreshPhotos() {
     const result = await listPhotos(currentEvent.id, currentToken, controller.signal)
     if (controller.signal.aborted) return false
     photos.value = result
+    if (consentRefreshPath === route.fullPath) {
+      consentRefreshPath = undefined
+      const current = activePhoto.value
+      const viewedVersion = selectedVersionId.value
+      if (current && viewedVersion && viewedVersion !== current.photoVersionId) {
+        await router.replace({ query: { ...route.query, photo: current.photoId, version: current.photoVersionId } })
+      }
+    }
     return true
   } catch (error) {
     if (!controller.signal.aborted) photosError.value = albumError(error)
@@ -162,13 +175,9 @@ async function refreshPhotos() {
   }
 }
 
-async function refreshConsentPhoto() {
-  const location = route.fullPath
-  if (!(await refreshPhotos()) || route.fullPath !== location) return
-  const current = activePhoto.value
-  if (current && selectedVersionId.value && selectedVersionId.value !== current.photoVersionId) {
-    await router.replace({ query: { ...route.query, photo: current.photoId, version: current.photoVersionId } })
-  }
+function refreshConsentPhoto() {
+  consentRefreshPath = route.fullPath
+  return refreshPhotos()
 }
 
 watch([token, event], (_, __, cleanup) => {

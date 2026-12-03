@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue'
+import { nextTick, onUnmounted, ref, watch } from 'vue'
 import { AlbumRequestError, albumError, type AlbumPhoto } from '../api/album'
 import { purposes, readConsent, saveConsent, type ConsentStatus, type Decision, type MyConsent, type Purpose } from '../api/consent'
 
@@ -7,6 +7,8 @@ const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string }>
 const emit = defineEmits<{ refresh: [] }>()
 const open = ref(false)
 const trigger = ref<HTMLButtonElement>()
+const purposeSelect = ref<HTMLSelectElement>()
+const refreshButton = ref<HTMLButtonElement>()
 const readAttempt = ref(0)
 const purpose = ref<Purpose>('INTERNAL_SHARE')
 const consent = ref<MyConsent>()
@@ -75,10 +77,12 @@ watch([open, purpose, readAttempt], async ([isOpen, currentPurpose, attempt], [,
   }
 }, { immediate: true })
 
-async function submit() {
+async function submit(event: SubmitEvent) {
   const current = consent.value
   const decision = selected.value
   if (!current?.canDecide || !decision || saving.value) return
+  const form = event.currentTarget
+  const hadFormFocus = form instanceof HTMLFormElement && form.contains(document.activeElement)
   saving.value = true
   saved.value = false
   error.value = ''
@@ -92,6 +96,11 @@ async function submit() {
     if (!saveController.signal.aborted) handleError(cause, 'save')
   } finally {
     saving.value = false
+    await nextTick()
+    if (hadFormFocus && open.value && !saveController.signal.aborted
+        && document.hasFocus() && document.activeElement === document.body) {
+      (refreshButton.value ?? purposeSelect.value)?.focus()
+    }
   }
 }
 </script>
@@ -104,12 +113,12 @@ async function submit() {
     </button>
     <div v-show="open" id="consent-panel" class="consent-panel">
       <label for="consent-purpose">分享用途</label>
-      <select id="consent-purpose" v-model="purpose" :disabled="saving || Boolean(conflict)">
+      <select id="consent-purpose" ref="purposeSelect" v-model="purpose" :disabled="saving || Boolean(conflict)">
         <option v-for="option in purposes" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
       <p v-if="loading" role="status">正在读取授权…</p>
       <p v-if="error" class="error-message" role="alert">{{ error }}</p>
-      <button v-if="conflict" class="button primary" type="button" @click="refreshAfterConflict">刷新照片和名单状态</button>
+      <button v-if="conflict" ref="refreshButton" class="button primary" type="button" @click="refreshAfterConflict">刷新照片和名单状态</button>
       <button v-else-if="!consent && !loading" class="button primary" type="button" @click="readAttempt++">重试读取授权</button>
       <template v-if="consent">
         <p v-if="!consent.canDecide">仅已确认名单中的本人可决定分享用途。</p>
