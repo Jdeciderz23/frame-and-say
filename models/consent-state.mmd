@@ -1,4 +1,4 @@
-%% UC-12、UC-13。一个实例对应一个版本、名单修订、出镜成员和用途。
+%% UC-12、UC-13。一个实例对应本人、照片版本、出镜名单修订和分享用途。
 stateDiagram-v2
     direction LR
     state "当前版本与名单修订" as Current {
@@ -14,16 +14,19 @@ stateDiagram-v2
     }
     state "原决定退出当前资格计算" as Superseded
     [*] --> Current : 名单已确认且包含本人
-    Current --> Superseded : 名单产生新修订或当前版本被替换
+    Current --> Superseded : 名单有效变更或照片换版
     Superseded --> [*]
 
     note right of Current
-        群内分享与公开发布各有独立状态。
-        取消或关闭面板保持已保存值。
-        同一已确认名单重复提交保持原修订。
-        当前名单外的成员提交返回 403。
+        群内分享 INTERNAL_SHARE
+        公开发布 PUBLIC_POST
+        两个用途各有独立状态。
+        取消或关闭面板不写入，已保存的决定保留。
+        重复确认相同名单保留原修订和决定。
+        版本与修订匹配时，名单外的成员提交返回 403。
     end note
     note right of Superseded
-        过期版本或过期修订的写入返回 409。
-        新名单确认后，仍在名单中的成员重新决定。
+        版本或修订过期，或名单尚未确认，提交返回 409。
+        刷新并核对当前照片和名单，再重新选择并确认。
+        新修订或新版本的确认名单包含本人时，从 PENDING 开始。
     end note

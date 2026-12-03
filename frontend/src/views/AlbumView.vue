@@ -162,6 +162,15 @@ async function refreshPhotos() {
   }
 }
 
+async function refreshConsentPhoto() {
+  const location = route.fullPath
+  if (!(await refreshPhotos()) || route.fullPath !== location) return
+  const current = activePhoto.value
+  if (current && selectedVersionId.value && selectedVersionId.value !== current.photoVersionId) {
+    await router.replace({ query: { ...route.query, photo: current.photoId, version: current.photoVersionId } })
+  }
+}
+
 watch([token, event], (_, __, cleanup) => {
   cleanup(() => photosRequest?.abort())
   photos.value = []
@@ -226,7 +235,7 @@ watch([token, event], (_, __, cleanup) => {
             :alt="`照片 ${activePhotoNumber} 缩略图`" @current-version="updatePhotoVersion" @select-version="selectVersion">
             <template #default="{ photo }">
               <PhotoPreference :key="`preference-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token" @refresh="refreshPhotos" />
-              <PhotoConsent :key="`consent-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token" @refresh="refreshPhotos" />
+              <PhotoConsent :key="`consent-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto" />
             </template>
           </PhotoVersions>
         </section>
