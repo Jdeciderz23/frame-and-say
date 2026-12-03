@@ -1,6 +1,7 @@
 package com.groupphoto.consensus;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -9,12 +10,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.groupphoto.consensus.identity.BootstrapActors;
 import com.groupphoto.consensus.support.SyntheticActors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,7 +29,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.core.DefaultOAuth2AuthenticatedPrincipal;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -50,6 +57,9 @@ class EventMembershipIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @MockitoSpyBean
+    private BootstrapActors actors;
 
     @Test
     void retryUsesTheFirstCreationEvenWhileItsTransactionIsPending() throws Exception {
@@ -150,6 +160,42 @@ class EventMembershipIntegrationTest {
         mvc.perform(get("/api/events").header(HttpHeaders.AUTHORIZATION, PARTICIPANT))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == '" + eventId + "')].name").value("Studio"));
+    }
+
+    @Test
+    void listsDisplayNamesAndRolesOnlyForMembersOfTheRequestedEvent() throws Exception {
+        String outsiderId = "other-activity-member";
+        String outsiderToken = "other_member_integration_test_only_token";
+        doReturn(new DefaultOAuth2AuthenticatedPrincipal(outsiderId, Map.of("sub", outsiderId), List.of()))
+                .when(actors).introspect(outsiderToken);
+        String outsider = "Bearer " + outsiderToken;
+
+        String shared = createEvent("Shared activity", 2);
+        addMember(shared, ORGANIZER, SyntheticActors.PARTICIPANT_ID, 204);
+        String other = keyedEvent(outsider, UUID.randomUUID().toString(), "Other activity", 201);
+
+        String expected = """
+                [
+                    { "userId": "organizer", "displayName": "organizer", "role": "ORGANIZER" },
+                    { "userId": "participant", "displayName": "participant", "role": "PARTICIPANT" }
+                ]
+                """;
+        for (String member : List.of(ORGANIZER, PARTICIPANT)) {
+            mvc.perform(get("/api/events/{id}/members", shared).header(HttpHeaders.AUTHORIZATION, member))
+                    .andExpect(status().isOk())
+                    .andExpect(content().json(expected, JsonCompareMode.STRICT));
+        }
+        mvc.perform(get("/api/events/{id}/members", other).header(HttpHeaders.AUTHORIZATION, outsider))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].userId").value(outsiderId))
+                .andExpect(jsonPath("$[0].role").value("ORGANIZER"));
+        mvc.perform(get("/api/events/{id}/members", shared).header(HttpHeaders.AUTHORIZATION, outsider))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.members").doesNotExist())
+                .andExpect(jsonPath("$.userId").doesNotExist());
     }
 
     @Test

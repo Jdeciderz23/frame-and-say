@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import EventMembers from './EventMembers.vue'
 import { useMemberEvents } from './useMemberEvents'
 
 const props = defineProps<{ token: string }>()
 const session = new AbortController()
+const membersEventId = ref<string>()
 const {
   events, name, count, loading, saving, listError, formError, confirmation,
   recovery, refresh, submit, finishCheck,
 } = useMemberEvents(props.token, session.signal)
+
+function toggleMembers(eventId: string) {
+  membersEventId.value = membersEventId.value === eventId ? undefined : eventId
+}
 
 onMounted(refresh)
 onBeforeUnmount(() => session.abort())
@@ -31,6 +37,12 @@ onBeforeUnmount(() => session.abort())
             <strong>{{ event.name }}</strong>
             <span>{{ event.desiredPhotoCount == null ? '未设置选片目标' : '目标 ' + event.desiredPhotoCount + ' 张' }}</span>
           </RouterLink>
+          <button class="button member-action" type="button" :aria-expanded="membersEventId === event.id"
+            :aria-controls="membersEventId === event.id ? `members-${event.id}` : undefined" @click="toggleMembers(event.id)">
+            {{ membersEventId === event.id ? '收起成员' : '查看成员' }}
+          </button>
+          <EventMembers v-if="membersEventId === event.id" :id="`members-${event.id}`" class="member-details"
+            :event-id="event.id" :token="token" />
         </li>
       </ul>
     </section>
@@ -63,10 +75,18 @@ onBeforeUnmount(() => session.abort())
 .recovery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .recovery-actions p { width: 100%; }
 .event-list { list-style: none; margin: 0; padding: 0; }
-.event-list li { border-top: 1px solid var(--line); }
+.event-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  border-top: 1px solid var(--line);
+}
 .event-list a { display: grid; gap: 4px; padding: 12px 0; overflow-wrap: anywhere; }
 .event-list strong { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; white-space: pre-wrap; }
-.event-list span { color: var(--muted); font-size: .875rem; }
+.event-list a span { color: var(--muted); font-size: .875rem; }
+.member-action { min-height: 44px; padding: 8px 12px; }
+.member-details { grid-column: 1 / -1; margin-bottom: 12px; }
 @media (max-width: 700px) {
   .events-grid { grid-template-columns: 1fr; }
 }
