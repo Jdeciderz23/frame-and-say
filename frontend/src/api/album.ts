@@ -7,6 +7,12 @@ export interface AlbumEvent {
   desiredPhotoCount?: number | null
 }
 
+export interface EventMember {
+  userId: string
+  displayName: string
+  role: AlbumEvent['memberRole']
+}
+
 export interface AlbumPhoto {
   photoId: string
   photoVersionId: string
@@ -61,6 +67,20 @@ export async function listEvents(token: string, signal: AbortSignal): Promise<Al
   const events: unknown = await (await albumRequest('/api/events', token, { signal })).json()
   if (!Array.isArray(events) || !events.every(isAlbumEvent)) throw new Error('活动列表响应无效')
   return events
+}
+
+function isEventMember(value: unknown): value is EventMember {
+  return typeof value === 'object' && value !== null
+    && 'userId' in value && typeof value.userId === 'string' && value.userId.length > 0
+    && 'displayName' in value && typeof value.displayName === 'string'
+    && 'role' in value && (value.role === 'ORGANIZER' || value.role === 'PARTICIPANT')
+}
+
+export async function listEventMembers(eventId: string, token: string, signal: AbortSignal): Promise<EventMember[]> {
+  const response = await albumRequest(`${eventPath(eventId)}/members`, token, { signal })
+  const members: unknown = await response.json()
+  if (!Array.isArray(members) || !members.every(isEventMember)) throw new Error('活动成员列表响应无效')
+  return members
 }
 
 export async function createEvent(
