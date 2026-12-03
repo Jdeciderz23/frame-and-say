@@ -71,10 +71,7 @@ class PhotoVersionIntegrationTest {
         String versions = photos(event) + "/" + photo + "/versions";
         String consents = photos(event) + "/" + photo + "/consents/me";
         confirmRoster(versions, base);
-        mvc.perform(put(consents).header(HttpHeaders.AUTHORIZATION, PARTICIPANT).contentType(MediaType.APPLICATION_JSON)
-                        .content(json.createObjectNode().put("photoVersionId", base).put("subjectRevision", 1)
-                                .put("purpose", "INTERNAL_SHARE").put("decision", "ALLOW").toString()))
-                .andExpect(status().isNoContent());
+        writeConsent(consents, base, "INTERNAL_SHARE", "ALLOW").andExpect(status().isNoContent());
 
         mvc.perform(get(versions).header(HttpHeaders.AUTHORIZATION, PARTICIPANT))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.canCreateVersion").value(true));
@@ -112,16 +109,61 @@ class PhotoVersionIntegrationTest {
         mvc.perform(get(photos(event)).header(HttpHeaders.AUTHORIZATION, PARTICIPANT))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].photoVersionId").value(current));
-        readConsent(consents, base).andExpect(status().isConflict());
-        readConsent(consents, current).andExpect(status().isOk())
+        readConsent(consents, base, "INTERNAL_SHARE").andExpect(status().isConflict());
+        readConsent(consents, current, "INTERNAL_SHARE").andExpect(status().isOk())
                 .andExpect(jsonPath("$.decision").value("PENDING")).andExpect(jsonPath("$.canDecide").value(false));
         confirmRoster(versions, current);
-        readConsent(consents, current).andExpect(status().isOk())
+        readConsent(consents, current, "INTERNAL_SHARE").andExpect(status().isOk())
                 .andExpect(jsonPath("$.decision").value("PENDING")).andExpect(jsonPath("$.canDecide").value(true));
         assertThat(jdbc.queryForObject("SELECT decision FROM photo_consents WHERE photo_version_id = ?", String.class, base))
                 .isEqualTo("ALLOW");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM photo_consents WHERE photo_version_id = ?", Integer.class, current))
                 .isZero();
+    }
+
+    @Test
+    void requiresNewDecisionsForEachPurposeAfterAnActualVersionUpload() throws Exception {
+        String event = createEvent(true);
+        JsonNode first = upload(event, ORGANIZER, SyntheticImages.image("png", 80, 40));
+        String photoId = first.required("photoId").asText();
+        String version1Id = first.required("photoVersionId").asText();
+        String photoPath = photos(event) + "/" + photoId;
+        String versions = photoPath + "/versions";
+        String consents = photoPath + "/consents/me";
+        confirmRoster(versions, version1Id);
+        writeConsent(consents, version1Id, "PUBLIC_POST", "ALLOW").andExpect(status().isNoContent());
+        readConsent(consents, version1Id, "PUBLIC_POST").andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value("ALLOW"));
+
+        JsonNode second = json.readTree(save(versions, version1Id, ORGANIZER, SyntheticImages.image("png", 32, 32))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.versionNumber").value(2))
+                .andExpect(jsonPath("$.photo.photoId").value(photoId))
+                .andReturn().getResponse().getContentAsString()).required("photo");
+        String version2Id = second.required("photoVersionId").asText();
+        assertThat(version2Id).isNotEqualTo(version1Id);
+        confirmRoster(versions, version2Id);
+        for (String purpose : List.of("INTERNAL_SHARE", "PUBLIC_POST")) {
+            readConsent(consents, version2Id, purpose).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.photoVersionId").value(version2Id))
+                    .andExpect(jsonPath("$.subjectRevision").value(1))
+                    .andExpect(jsonPath("$.canDecide").value(true))
+                    .andExpect(jsonPath("$.decision").value("PENDING"));
+        }
+
+        writeConsent(consents, version2Id, "INTERNAL_SHARE", "ALLOW").andExpect(status().isNoContent());
+        readConsent(consents, version1Id, "PUBLIC_POST").andExpect(status().isConflict());
+        writeConsent(consents, version1Id, "PUBLIC_POST", "DENY").andExpect(status().isConflict());
+        readConsent(consents, version2Id, "INTERNAL_SHARE").andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value("ALLOW"));
+        readConsent(consents, version2Id, "PUBLIC_POST").andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value("PENDING"));
+        assertThat(jdbc.queryForObject("""
+                SELECT decision FROM photo_consents
+                WHERE photo_version_id = ? AND subject_revision = 1 AND user_id = 'participant' AND purpose = 'PUBLIC_POST'
+                """, String.class, version1Id)).isEqualTo("ALLOW");
+        assertThat(jdbc.queryForList("SELECT purpose FROM photo_consents WHERE photo_version_id = ?", String.class, version2Id))
+                .containsExactly("INTERNAL_SHARE");
     }
 
     @Test
@@ -196,9 +238,15 @@ class PhotoVersionIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, token));
     }
 
-    private ResultActions readConsent(String target, String version) throws Exception {
-        return mvc.perform(get(target).param("photoVersionId", version).param("purpose", "INTERNAL_SHARE")
+    private ResultActions readConsent(String target, String version, String purpose) throws Exception {
+        return mvc.perform(get(target).param("photoVersionId", version).param("purpose", purpose)
                 .header(HttpHeaders.AUTHORIZATION, PARTICIPANT));
+    }
+
+    private ResultActions writeConsent(String target, String version, String purpose, String decision) throws Exception {
+        return mvc.perform(put(target).header(HttpHeaders.AUTHORIZATION, PARTICIPANT).contentType(MediaType.APPLICATION_JSON)
+                .content(json.createObjectNode().put("photoVersionId", version).put("subjectRevision", 1)
+                        .put("purpose", purpose).put("decision", decision).toString()));
     }
 
     private void confirmRoster(String versionsPath, String version) throws Exception {
