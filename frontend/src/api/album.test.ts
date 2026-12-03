@@ -1,9 +1,38 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { listPhotos, photoUploadError, readThumbnail, setSelectionTarget, uploadPhoto } from './album'
+import { listEventMembers, listPhotos, photoUploadError, readThumbnail, setSelectionTarget, uploadPhoto } from './album'
 
 const photo = { photoId: 'photo', photoVersionId: 'version', thumbnailAvailable: true, subjectRevision: 1 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+describe('event membership', () => {
+  const signal = new AbortController().signal
+
+  it('loads the selected event members and their roles using the current identity', async () => {
+    const members = [
+      { userId: 'a', displayName: '成员 A', role: 'ORGANIZER' },
+      { userId: 'b', displayName: '成员 B', role: 'PARTICIPANT' },
+    ]
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(members))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(listEventMembers('event/one', 'member-token', signal)).resolves.toEqual(members)
+    const [path, options] = fetchMock.mock.calls[0]
+    expect(path).toBe('/api/events/event%2Fone/members')
+    expect(options.headers.get('Authorization')).toBe('Bearer member-token')
+    expect(options).toMatchObject({ cache: 'no-store', redirect: 'error', signal })
+  })
+
+  it('keeps forbidden membership reads as errors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ status: 403 }, { status: 403 })))
+    await expect(listEventMembers('event', 'other-member-token', signal)).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('rejects rows with an unrecognized role', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([{ userId: 'a', displayName: '成员 A', role: 'VIEWER' }])))
+    await expect(listEventMembers('event', 'member-token', signal)).rejects.toThrow('活动成员列表响应无效')
+  })
+})
 
 describe('event photo browsing', () => {
   const signal = new AbortController().signal

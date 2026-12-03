@@ -40,8 +40,9 @@
 | 需求与用例 | 图中要核对的关系或操作 | 任务与验证记录 |
 |---|---|---|
 | [US-05 · UC-11 记录并修改本人评分](11-srs.md#uc-11) | 活动成员对一个照片版本最多保留一条个人评分。未评分时没有记录，提交「一般」后值为 `0`。修改名单不影响该版本上的评分。 | [#31](https://github.com/Jdeciderz23/frame-and-say/issues/31) · [手机刷新后读回 0，另一张照片仍未评](design/dark-photo-viewer-validation.md#第一轮实测) · [评分替换和修订测试](../backend/src/test/java/com/groupphoto/consensus/photo/PhotoWorkflowIntegrationTest.java) |
-| [US-06 · UC-12 分别决定两种分享用途](11-srs.md#uc-12) | 同一版本、名单修订和出镜成员，群内、公开各有一个决定状态。在合照 V2 上分别提交 `ALLOW` 和 `DENY` 后，两项可独立读回。新版本或新的名单修订需要重新确认。 | [#32](https://github.com/Jdeciderz23/frame-and-say/issues/32) · [手机两用途、取消和非出镜者实测](design/dark-photo-viewer-validation.md#第一轮实测) · [两身份与修订测试](../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java) |
+| [US-06 · UC-12 分别决定两种分享用途](11-srs.md#uc-12) | 同一版本、名单修订和出镜成员，群内、公开各有一个决定状态。在合照 V2 上分别提交 `ALLOW` 和 `DENY` 后，两项可独立读回。新版本或新的名单修订需要重新确认。 | [#32](https://github.com/Jdeciderz23/frame-and-say/issues/32) · [两身份 HTTP 实测](design/consent-validation.md#两身份-http-复现) · [关闭、无权和过期的页面实测](design/consent-validation.md#移动页面联调) · [授权边界测试](../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java) |
 | [US-08 · UC-15 获得符合用途的推荐组合](11-srs.md#uc-15) | 每个候选都经授权服务核对发起人和当前版本。服务按版本、当前名单修订、出镜者和请求用途读取决定，缺失按待确认处理，再由资格规则汇总。同一人对同一版本允许群内、拒绝公开时，两种用途读到各自的决定。算法按返回资格过滤，再按评分选片。 | [#35](https://github.com/Jdeciderz23/frame-and-say/issues/35) · [顺序图源](../models/recommendation-sequence.mmd) · [授权读取](../backend/src/main/java/com/groupphoto/consensus/authorization/ConsentService.java) · [用途隔离、名单修订和换版测试](../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java) · [四候选过滤与排序测试](https://github.com/Jdeciderz23/frame-and-say/blob/140e413e2340fdaa4b25eb9311f7d999e20a8ab8/backend/src/test/java/com/groupphoto/consensus/recommendation/FairSelectorTest.java#L162-L212) |
+| [US-09 · UC-20 对新版本重新确认](11-srs.md#uc-20) | 换版后旧决定退出当前资格计算。V1 的公开允许保存在原版本，V2 两用途从待确认开始，仅提交群内允许后公开仍待确认。 | [#40](https://github.com/Jdeciderz23/frame-and-say/issues/40) · [Mermaid 状态图](../models/consent-state.mmd) · [新版本两身份验收](design/version-consent-validation.md) |
 
 | 模型 | 课堂查看 | 可编辑源文件 |
 |---|---|---|
@@ -52,6 +53,8 @@
 **类图读法。** 每场活动从一位发起人开始，角色属于该场活动的成员关系。每张照片从一个版本开始。新版本的名单从未确认的修订 0 开始。发起人首次确认空名单也会产生新修订。每条出镜条目只属于本活动的一名成员和一个名单修订，可分别记录群内和公开决定。已确认空名单与尚未确认的名单会得到不同的用途资格。[成员与版本数据约束](../backend/src/main/resources/db/migration/V2__photo_preferences_and_consent.sql) · [用途资格规则](../backend/src/main/java/com/groupphoto/consensus/authorization/Publications.java)
 
 **复核记录（2026-11-29）。** 评分、授权和推荐共 26 项测试通过。其中 `purposesAreIndependentAndRevocationChangesEligibility` 和 `rosterChangeRequiresRefreshAndNewExplicitDecisions` 通过授权服务复核用途隔离和名单修订。另在 #79 的提交 `140e413` 复跑四候选契约测试，输入已含资格。待确认的 V3 和高分被拒的 V4 均被排除，两次调用均按 V1、V2 返回。推荐 HTTP 入口在契约中标为 `planned`。状态图由 #32 继续复核。[推荐契约](api/recommendation-dto.md) · [四候选场景 PR #79](https://github.com/Jdeciderz23/frame-and-say/pull/79)
+
+US-15 对应类图中的「活动成员」及其在活动内的角色。UC-07 实测同一活动的发起人与参与者读回相同成员名单，非成员读取返回 `403`。 [#27](https://github.com/Jdeciderz23/frame-and-say/issues/27) · [成员与角色验收](design/event-members-validation.md)
 
 ## 首批故事的完整使用路径
 
