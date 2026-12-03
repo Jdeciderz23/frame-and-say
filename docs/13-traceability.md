@@ -71,3 +71,10 @@
 | US-10 | UC-21、UC-22 |
 
 [原始故事叙事](09-user-stories.md) · [用例图](12-use-case-diagram.md) · [项目里程碑](https://github.com/Jdeciderz23/frame-and-say/milestones)
+
+## 分享撤回与交付复核
+
+| 需求与用例 | 验收证据 |
+|---|---|
+| [US-17 · UC-13 改变本人的分享决定](11-srs.md#uc-13) | [#33](https://github.com/Jdeciderz23/frame-and-say/issues/33) · [撤回后重算候选、拒绝旧清单并重新确认实测](design/consent-delivery-validation.md#33-撤回本人当前用途的决定) |
+| [NFR-03 · UC-09、UC-12、UC-22](11-srs.md#nfr-03) | [#47](https://github.com/Jdeciderz23/frame-and-say/issues/47) · [活动隔离、代签和整单复核实测](design/consent-delivery-validation.md#47-隔离活动与整单复核) |
