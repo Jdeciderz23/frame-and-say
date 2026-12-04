@@ -44,7 +44,7 @@ function generate() {
     url.hash = token
     latest.value = { id, url: url.href }
     invitations.value = [{ id, expiresAt, status: 'ACTIVE' }, ...invitations.value]
-    feedback.value = '邀请已生成。请复制本次链接发送给同行者。'
+    feedback.value = `邀请 ${id} 已生成。请复制链接发送给同行者。`
   })
 }
 
@@ -53,7 +53,7 @@ function revoke(id: string) {
     const result = await revokeInvitation(props.eventId, id, props.token, requests.signal)
     invitations.value = invitations.value.map(item => item.id === id ? result : item)
     if (latest.value?.id === id) latest.value = undefined
-    feedback.value = '邀请已撤销。'
+    feedback.value = `邀请 ${result.id} 已撤销。`
   })
 }
 
@@ -75,9 +75,12 @@ onBeforeUnmount(() => requests.abort())
     </div>
     <ul v-if="invitations.length">
       <li v-for="invite in invitations" :key="invite.id">
-        <span>{{ labels[invite.status] }} · {{ date.format(new Date(invite.expiresAt)) }} 截止</span>
+        <div class="invite-info">
+          <span>编号 {{ invite.id }}</span>
+          <span>{{ labels[invite.status] }} · {{ date.format(new Date(invite.expiresAt)) }} 截止</span>
+        </div>
         <button v-if="invite.status === 'ACTIVE'" class="button" :disabled="busy" type="button"
-          @click="revoke(invite.id)">撤销邀请</button>
+          :aria-label="`撤销邀请 ${invite.id}`" @click="revoke(invite.id)">撤销邀请</button>
       </li>
     </ul>
   </section>
@@ -88,5 +91,6 @@ onBeforeUnmount(() => requests.abort())
 .invite-actions, li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 ul { padding: 0; margin: 0; list-style: none; }
 li { justify-content: space-between; }
+.invite-info { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 button { min-height: 44px; padding: 8px 12px; }
 </style>
