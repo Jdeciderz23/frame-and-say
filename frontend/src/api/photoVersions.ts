@@ -10,6 +10,13 @@ export interface PhotoVersionHistory {
   versions: VersionEntry[]
 }
 
+export function newestRosterSnapshot(versionPhoto: VersionEntry['photo'], albumPhoto: AlbumPhoto): VersionEntry['photo'] {
+  if (albumPhoto.photoVersionId !== versionPhoto.photoVersionId || albumPhoto.subjectRevision <= versionPhoto.subjectRevision) {
+    return versionPhoto
+  }
+  return { ...versionPhoto, ...albumPhoto }
+}
+
 function versionsPath(eventId: string, photoId: string) {
   return `${photoPath(eventId, photoId)}/versions`
 }

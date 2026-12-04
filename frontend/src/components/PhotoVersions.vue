@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { AlbumRequestError, albumError, photoUploadOutcomeUnknown, type AlbumPhoto } from '../api/album'
-import { listVersions, saveVersion, type PhotoVersionHistory } from '../api/photoVersions'
+import { listVersions, newestRosterSnapshot, saveVersion, type PhotoVersionHistory } from '../api/photoVersions'
 import PhotoThumbnail from './PhotoThumbnail.vue'
 
 const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string; alt: string; selectedVersionId: string }>()
@@ -13,8 +13,7 @@ const selected = computed(() => props.selectedVersionId
   : latest.value)
 const currentPhoto = computed(() => {
   const current = latest.value?.photo
-  if (!current || props.photo.photoVersionId !== current.photoVersionId) return current
-  return { ...current, ...props.photo }
+  return current && newestRosterSnapshot(current, props.photo)
 })
 const input = ref<HTMLInputElement>()
 const retry = ref(0)

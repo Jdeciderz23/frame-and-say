@@ -19,3 +19,8 @@
 | B 在原页面重复提交修订 2 的建议，随后点「刷新照片和名单」。 | 提示过期，刷新后重新核对。 | PUT 为 `409`，页面提示名单或版本已变更。刷新后返回纠错入口，可按当前上下文重新操作。两个身份的详情页均无整页横向滚动。 |
 
 回归测试见 [PhotoWorkflowIntegrationTest](../../backend/src/test/java/com/groupphoto/consensus/photo/PhotoWorkflowIntegrationTest.java) 中的 `letsTheOrganizerReviewAMembersCorrectionWithoutDelegatingRosterWrites`。该用例还覆盖相同建议重复提交及拒绝活动外目标。
+
+## 名单读取时序复验
+
+- B 保持相册列表停在修订 1。A 将同版照片的名单更新到修订 2，B 再从列表进入该照片。版本详情读到修订 2。B 首次提交纠错使用修订 2，返回 `204`。
+- A 打开一张刚上传、名单修订为 0 的照片。版本历史仍保留修订 0 时，A 勾选出镜成员并保存，响应为修订 1。同一页面立即取消「出镜名单尚未确认」提示，全程无需重新读取版本历史。
