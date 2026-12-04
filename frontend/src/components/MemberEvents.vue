@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import EventMembers from './EventMembers.vue'
+import EventInvitations from './EventInvitations.vue'
 import { useMemberEvents } from './useMemberEvents'
 
 const props = defineProps<{ token: string }>()
 const session = new AbortController()
 const membersEventId = ref<string>()
+const invitesEventId = ref<string>()
 const {
   events, name, count, loading, saving, listError, formError, confirmation,
   recovery, refresh, submit, finishCheck,
@@ -42,6 +44,12 @@ onBeforeUnmount(() => session.abort())
             {{ membersEventId === event.id ? '收起成员' : '查看成员' }}
           </button>
           <EventMembers v-if="membersEventId === event.id" :id="`members-${event.id}`" class="member-details"
+            :event-id="event.id" :token="token" />
+          <button v-if="event.memberRole === 'ORGANIZER'" class="button member-action invite-action" type="button"
+            :aria-expanded="invitesEventId === event.id" @click="invitesEventId = invitesEventId === event.id ? undefined : event.id">
+            {{ invitesEventId === event.id ? '收起邀请' : '管理邀请' }}
+          </button>
+          <EventInvitations v-if="invitesEventId === event.id && event.memberRole === 'ORGANIZER'" class="member-details"
             :event-id="event.id" :token="token" />
         </li>
       </ul>
@@ -86,6 +94,7 @@ onBeforeUnmount(() => session.abort())
 .event-list strong { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; white-space: pre-wrap; }
 .event-list a span { color: var(--muted); font-size: .875rem; }
 .member-action { min-height: 44px; padding: 8px 12px; }
+.invite-action { grid-column: 1 / -1; justify-self: start; }
 .member-details { grid-column: 1 / -1; margin-bottom: 12px; }
 @media (max-width: 700px) {
   .events-grid { grid-template-columns: 1fr; }

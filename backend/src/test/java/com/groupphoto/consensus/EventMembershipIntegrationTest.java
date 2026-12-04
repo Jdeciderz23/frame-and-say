@@ -2,6 +2,7 @@ package com.groupphoto.consensus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -17,6 +18,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.groupphoto.consensus.identity.BootstrapActors;
 import com.groupphoto.consensus.support.SyntheticActors;
@@ -60,6 +62,107 @@ class EventMembershipIntegrationTest {
 
     @MockitoSpyBean
     private BootstrapActors actors;
+
+    @Test
+    void revokesUnusedInvitationAndLeavesTheMemberListUnchanged() throws Exception {
+        String event = createEvent("Revocable activity", 3);
+        String otherEvent = createEvent("Other invitation activity", 3);
+        String invitations = "/api/events/" + event + "/invitations";
+        var invite = createInvitation(invitations);
+        String id = invite.required("id").asText();
+        String token = invite.required("token").asText();
+        assertThat(jdbc.queryForObject("SELECT token_digest FROM event_invitations WHERE id = ?", String.class, id))
+                .hasSize(64).isNotEqualTo(token);
+        mvc.perform(post(invitations).header(HttpHeaders.AUTHORIZATION, PARTICIPANT))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/events/" + otherEvent + "/invitations/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete(invitations + "/" + id).header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REVOKED"));
+        mvc.perform(get(invitations).header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("REVOKED"))
+                .andExpect(jsonPath("$[0].token").doesNotExist());
+        acceptInvitation(token, PARTICIPANT).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("This invitation was revoked"));
+        mvc.perform(get("/api/events/" + event + "/members").header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void acceptsTwiceAsTheSameParticipantAndRejectsExpiredAndRedeemedLinksForAnotherAccount() throws Exception {
+        String event = createEvent("Invitation activity", 4);
+        String invitations = "/api/events/" + event + "/invitations";
+        var expired = createInvitation(invitations);
+        jdbc.update("UPDATE event_invitations SET expires_at = '2000-01-01 00:00:00' WHERE id = ?",
+                expired.required("id").asText());
+        String third = syntheticActor("recipient-d");
+        acceptInvitation(expired.required("token").asText(), third).andExpect(status().isGone())
+                .andExpect(jsonPath("$.detail").value("This invitation has expired"));
+
+        var current = createInvitation(invitations);
+        String token = current.required("token").asText();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            acceptInvitation(token, PARTICIPANT).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.eventId").value(event))
+                    .andExpect(jsonPath("$.member.userId").value("participant"))
+                    .andExpect(jsonPath("$.member.role").value("PARTICIPANT"));
+        }
+        acceptInvitation(token, third).andExpect(status().isUnprocessableEntity());
+        mvc.perform(delete(invitations + "/" + current.required("id").asText())
+                        .header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/events/" + event + "/members").header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].userId").value("participant"))
+                .andExpect(jsonPath("$[1].role").value("PARTICIPANT"))
+                .andExpect(jsonPath("$[?(@.userId == 'recipient-d')]").isEmpty());
+    }
+
+    @Test
+    void concurrentClaimKeepsOneRecipientAndRejectsClientAssignedRoles() throws Exception {
+        String event = createEvent("Concurrent invitation activity", 4);
+        String token = createInvitation("/api/events/" + event + "/invitations").required("token").asText();
+        String third = syntheticActor("recipient-d");
+        mvc.perform(post("/api/invitations/accept").header(HttpHeaders.AUTHORIZATION, PARTICIPANT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.createObjectNode().put("token", token).put("role", "ORGANIZER").toString()))
+                .andExpect(status().isBadRequest());
+        var start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(() -> {
+                start.await();
+                return acceptInvitation(token, PARTICIPANT).andReturn().getResponse().getStatus();
+            });
+            var second = workers.submit(() -> {
+                start.await();
+                return acceptInvitation(token, third).andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 422);
+        }
+        mvc.perform(get("/api/events/" + event + "/members").header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].role").value("PARTICIPANT"));
+    }
+
+    private String syntheticActor(String id) {
+        String token = id + "_invitation_integration_test_token";
+        doReturn(new DefaultOAuth2AuthenticatedPrincipal(id, Map.of("sub", id), List.of()))
+                .when(actors).introspect(token);
+        return "Bearer " + token;
+    }
+
+    private JsonNode createInvitation(String path) throws Exception {
+        return json.readTree(mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    }
+
+    private ResultActions acceptInvitation(String token, String bearer) throws Exception {
+        return mvc.perform(post("/api/invitations/accept").header(HttpHeaders.AUTHORIZATION, bearer)
+                .contentType(MediaType.APPLICATION_JSON).content(json.createObjectNode().put("token", token).toString()));
+    }
 
     @Test
     void retryUsesTheFirstCreationEvenWhileItsTransactionIsPending() throws Exception {
