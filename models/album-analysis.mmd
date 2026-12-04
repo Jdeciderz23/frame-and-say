@@ -1,6 +1,10 @@
 ---
 config:
   layout: elk
+  class:
+    padding: 18
+  themeCSS: |
+    .edgeTerminals .edgeLabel p { background: white; }
 ---
 classDiagram
     direction LR
@@ -125,9 +129,9 @@ classDiagram
     Roster "1" -- "0..2" Eligibility : 按用途评估
     Eligibility ..> Consent : 汇总本修订决定
     Event "1" -- "0..*" Recommendation : 发起人请求
-    Recommendation "0..*" --> "0..*" Version : 入选
+    Version "0..*" <-- "0..*" Recommendation : 入选
     Recommendation ..> Eligibility : 筛选候选
     Recommendation ..> Rating : 比较偏好
     Event "1" *-- "0..*" Selection : 发起人确认
-    Selection "0..*" --> "1..*" Version : 固定交付版本
+    Version "1..*" <-- "0..*" Selection : 固定交付版本
     Selection ..> Eligibility : 打包前与发送前复核
