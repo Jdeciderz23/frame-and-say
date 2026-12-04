@@ -739,6 +739,88 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/events/{eventId}/photos/{photoId}/versions/{photoVersionId}/subject-corrections:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/PhotoId'
+      - $ref: '#/components/parameters/PhotoVersionPath'
+    get:
+      operationId: listSubjectCorrections
+      summary: 发起人读取当前名单修订的纠错建议
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: 当前修订及绑定到该修订的建议
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subjectRevision, corrections]
+                properties:
+                  subjectRevision:
+                    $ref: '#/components/schemas/SubjectRevision'
+                  corrections:
+                    type: array
+                    items:
+                      type: object
+                      required: [reporterId, userId, includeSubject]
+                      properties:
+                        reporterId:
+                          type: string
+                        userId:
+                          type: string
+                        includeSubject:
+                          type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/events/{eventId}/photos/{photoId}/versions/{photoVersionId}/subject-corrections/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/PhotoId'
+      - $ref: '#/components/parameters/PhotoVersionPath'
+      - name: userId
+        in: path
+        required: true
+        description: 建议核对的本活动成员。提交人由登录身份确定。
+        schema:
+          type: string
+    put:
+      operationId: reportSubjectCorrection
+      summary: 活动成员提交或更正一条名单建议
+      description: 同一个提交人对同一版本、修订和被建议成员保留一条建议。提交不修改正式名单或分享许可。
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subjectRevision, includeSubject]
+              properties:
+                subjectRevision:
+                  $ref: '#/components/schemas/SubjectRevision'
+                includeSubject:
+                  type: boolean
+                  description: true 表示建议加入，false 表示建议移除。
+      responses:
+        '204':
+          description: 已记录建议
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/events/{eventId}/photos/{photoId}/preferences/me:
     parameters:
       - $ref: '#/components/parameters/EventId'

@@ -313,6 +313,58 @@ class PhotoWorkflowIntegrationTest {
     }
 
     @Test
+    void letsTheOrganizerReviewAMembersCorrectionWithoutDelegatingRosterWrites() throws Exception {
+        String eventId = createEvent("Correction", true);
+        var uploaded = upload(eventId, "png");
+        String photo = photosAt(eventId) + "/" + uploaded.required("photoId").asText();
+        String versionId = uploaded.required("photoVersionId").asText();
+        String version = photo + "/versions/" + versionId;
+        String subjects = version + "/subjects";
+        String consent = photo + "/consents/me";
+        String review = version + "/subject-corrections";
+        String report = """
+                {"subjectRevision":1,"includeSubject":true}
+                """;
+        setSubjects(subjects, ORGANIZER, 0, "organizer").andExpect(status().isOk());
+        setConsent(consent, ORGANIZER, versionId, 1, "PUBLIC_POST", "ALLOW").andExpect(status().isNoContent());
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(put(review + "/participant").header(HttpHeaders.AUTHORIZATION, PARTICIPANT)
+                            .contentType(MediaType.APPLICATION_JSON).content(report))
+                    .andExpect(status().isNoContent());
+        }
+        mvc.perform(put(review + "/other-event-user").header(HttpHeaders.AUTHORIZATION, PARTICIPANT)
+                        .contentType(MediaType.APPLICATION_JSON).content(report))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(review).header(HttpHeaders.AUTHORIZATION, PARTICIPANT)).andExpect(status().isForbidden());
+        setSubjects(subjects, PARTICIPANT, 1, "organizer", "participant").andExpect(status().isForbidden());
+        mvc.perform(get(subjects).header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(jsonPath("$.subjectRevision").value(1))
+                .andExpect(jsonPath("$.userIds.length()").value(1));
+        mvc.perform(get(review).header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subjectRevision").value(1))
+                .andExpect(jsonPath("$.corrections.length()").value(1))
+                .andExpect(jsonPath("$.corrections[0].reporterId").value("participant"))
+                .andExpect(jsonPath("$.corrections[0].userId").value("participant"))
+                .andExpect(jsonPath("$.corrections[0].includeSubject").value(true));
+
+        setSubjects(subjects, ORGANIZER, 1, "organizer", "participant")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.subjectRevision").value(2));
+        setSubjects(subjects, ORGANIZER, 1, "organizer").andExpect(status().isConflict());
+        mvc.perform(put(review + "/participant").header(HttpHeaders.AUTHORIZATION, PARTICIPANT)
+                        .contentType(MediaType.APPLICATION_JSON).content(report))
+                .andExpect(status().isConflict());
+        mvc.perform(get(review).header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(jsonPath("$.subjectRevision").value(2))
+                .andExpect(jsonPath("$.corrections").isEmpty());
+        mvc.perform(get(consent).param("photoVersionId", versionId).param("purpose", "PUBLIC_POST")
+                        .header(HttpHeaders.AUTHORIZATION, ORGANIZER))
+                .andExpect(jsonPath("$.subjectRevision").value(2))
+                .andExpect(jsonPath("$.decision").value("PENDING"));
+    }
+
+    @Test
     void replacesOnlyTheCurrentMembersRatingAndPreservesZero() throws Exception {
         String eventId = createEvent("Rating", true);
         JsonNode uploaded = upload(eventId, "png");
