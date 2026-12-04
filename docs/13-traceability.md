@@ -27,7 +27,7 @@
 | [US-21](11-srs.md#us-21) | UC-19 | [#39 保存修改后的独立版本](https://github.com/Jdeciderz23/frame-and-say/issues/39) | `zqjiejie` | [2](https://github.com/Jdeciderz23/frame-and-say/milestone/2) |
 | [US-22](11-srs.md#us-22) | UC-21 | [#41 确认最终清单](https://github.com/Jdeciderz23/frame-and-say/issues/41) | `Jdeciderz23` | [3](https://github.com/Jdeciderz23/frame-and-say/milestone/3) |
 | [US-23](11-srs.md#us-23) | UC-23 | [#43 申请删除活动照片](https://github.com/Jdeciderz23/frame-and-say/issues/43) | `zqjiejie` | [3](https://github.com/Jdeciderz23/frame-and-say/milestone/3) |
-| [US-24](11-srs.md#us-24) | UC-24 | [#44 处置异常账号](https://github.com/Jdeciderz23/frame-and-say/issues/44) | `lzndXJ` | [3](https://github.com/Jdeciderz23/frame-and-say/milestone/3) |
+| [US-24](11-srs.md#us-24) | UC-24 | [#44 处置异常账号](https://github.com/Jdeciderz23/frame-and-say/issues/44) · [暂停和审计验收](design/account-suspension-validation.md) | `lzndXJ` | [3](https://github.com/Jdeciderz23/frame-and-say/milestone/3) |
 | [NFR-01](11-srs.md#nfr-01) | UC-09、UC-11、UC-12 | [#45 移动端可完成浏览和确认](https://github.com/Jdeciderz23/frame-and-say/issues/45) | `kinosakuraxuan` | [2](https://github.com/Jdeciderz23/frame-and-say/milestone/2) |
 | [NFR-02](11-srs.md#nfr-02) | UC-15、UC-18 | [#46 小规模推荐响应时间](https://github.com/Jdeciderz23/frame-and-say/issues/46) | `toepyue` | [3](https://github.com/Jdeciderz23/frame-and-say/milestone/3) |
 | [NFR-03](11-srs.md#nfr-03) | UC-09、UC-12、UC-22 | [#47 隔离活动并阻止无授权交付](https://github.com/Jdeciderz23/frame-and-say/issues/47) | `lzndXJ` | [3](https://github.com/Jdeciderz23/frame-and-say/milestone/3) |

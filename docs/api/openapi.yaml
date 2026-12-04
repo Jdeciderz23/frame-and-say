@@ -828,6 +828,51 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/admin/accounts/{userId}/suspension:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        description: 需要暂停的普通账号 ID
+        schema:
+          type: string
+    put:
+      operationId: suspendAccount
+      summary: 系统管理员暂停普通账号
+      description: 暂停后已持有该账号凭据的受保护请求返回 403。重复暂停返回首次处置记录。
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: 处置结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSuspension'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 目标账号也具有系统管理权限。
+    get:
+      operationId: getAccountSuspension
+      summary: 系统管理员读取暂停处置记录
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: 暂停记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSuspension'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -1096,6 +1141,23 @@ components:
               type: number
             totalMemberUtility:
               type: number
+    AccountSuspension:
+      type: object
+      required: [targetUserId, actorUserId, action, result, occurredAt]
+      properties:
+        targetUserId:
+          type: string
+        actorUserId:
+          type: string
+        action:
+          type: string
+          enum: [SUSPEND]
+        result:
+          type: string
+          enum: [SUSPENDED]
+        occurredAt:
+          type: string
+          format: date-time
     Problem:
       type: object
       required: [title, status]
