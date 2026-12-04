@@ -1,43 +1,35 @@
 ---
 config:
-  layout: dagre
-  # 尊重标签手动换行，将两条自环的说明放在箭头下方。
+  layout: elk
   themeCSS: |
-    .edgeLabel div, .statediagram-note div {
+    .edgeLabel div {
       white-space: nowrap !important;
       max-width: none !important;
       width: max-content !important;
     }
-    .edgeLabel .label:has(.kept) { translate: 0 48px; }
-    .edgeLabel .label:has(.stale) { translate: 0 26px; }
-  themeVariables:
-    noteBkgColor: '#f6f6f4'
-    noteTextColor: '#222222'
-    noteBorderColor: '#bdbdbd'
 ---
 %% UC-12、UC-13、UC-20、UC-23。一个实例对应本人 × 照片版本 × 出镜名单修订 × 分享用途。
 stateDiagram-v2
-    direction TB
-    state "当前版本与名单修订" as Current {
-        direction LR
+    direction LR
+    [*] --> Current : 发起人确认名单 [含本人]<br/>/ 初始化为待确认
+
+    state "当前版本与名单修订（群内分享与公开发布各自独立）" as Current {
+        direction TB
         state "待确认 PENDING" as Pending
         state "已允许 ALLOW" as Allowed
         state "已拒绝 DENY" as Denied
-        [*] --> Pending
-        Pending --> Allowed : 提交允许 [版本修订匹配]<br/>/ 保存并更新资格
-        Pending --> Denied : 提交拒绝 [版本修订匹配]<br/>/ 保存并置不合格
-        Allowed --> Denied : 改为拒绝 [版本修订匹配]<br/>/ 更新并使原清单失效
-        Denied --> Allowed : 改为允许 [版本修订匹配]<br/>/ 更新并重算资格
-    }
-    state "已失效" as Superseded
-    [*] --> Current : 发起人确认名单 [含本人]<br/>/ 初始化为待确认
-    Current --> Superseded : 名单有效变更、照片换版或删除获批<br/>/ 退出当前资格计算
-    Current --> Current : <span class="kept">取消关闭、重复确认同名单或提交失败</span><br/>[成员未变／网络异常／非名单本人]<br/>/ 不写入，保留原状态
-    Superseded --> Superseded : <span class="stale">旧版本或旧修订提交</span><br/>[已过期或名单未确认]<br/>/ 拒绝并提示刷新核对
-    Superseded --> [*]
 
-    note right of Superseded
-        群内分享与公开发布各自独立。
-        新修订或新版本包含本人时，
-        新实例从待确认开始。
-    end note
+        [*] --> Pending
+        Pending --> Denied : 提交拒绝 [版本修订匹配]<br/>/ 保存并置为不合格
+        Pending --> Allowed : 提交允许 [版本修订匹配]<br/>/ 保存并更新用途资格
+        Allowed --> Denied : 改为拒绝 [版本修订匹配]<br/>/ 更新并使原清单失效
+        Denied --> Allowed : 改为允许 [版本修订匹配]<br/>/ 更新并重算用途资格
+    }
+
+    state "已失效" as Superseded
+    Superseded : 新修订或新版本包含本人时，开启新实例从待确认开始
+
+    Current --> Current : 取消关闭、重复确认同名单或提交失败<br/>[成员未变／网络异常／非名单本人]<br/>/ 不写入，保留当前决定
+    Current --> Superseded : 名单变更、照片换版或删除获批<br/>/ 退出当前资格计算
+    Superseded --> Superseded : 旧版本或旧修订提交<br/>[已过期／名单未确认]<br/>/ 拒绝并提示刷新核对
+    Superseded --> [*]
