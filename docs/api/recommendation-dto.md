@@ -119,6 +119,6 @@
 ## 运行
 
 ```sh
-./scripts/maven.sh -B test -Dtest='SelectionInputValidatorTest,CandidateFilterTest,SelectionResultSerializationTest'
+./scripts/maven.sh -B test -Dtest='SelectionInputValidatorTest,CandidateFilterTest,FairSelectorTest,SelectionResultSerializationTest'
 ./scripts/check.sh
 ```

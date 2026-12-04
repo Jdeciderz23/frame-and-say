@@ -1,58 +1,133 @@
+---
+config:
+  layout: elk
+---
 classDiagram
     direction LR
+    class Account["用户账号"] {
+        账号标识
+        账号状态
+        验证身份()
+        查看已加入活动()
+        暂停账号()
+    }
+    class Moderation["账号处置记录"] {
+        操作管理员
+        处置动作
+        处置结果
+        处置时间
+        查询处置记录()
+    }
     class Event["活动"] {
         活动标识
+        活动名称
         目标张数
+        创建活动()
+        调整目标张数()
+        发起推荐()
+        确认最终清单()
+    }
+    class Invitation["活动邀请"] {
+        邀请标识
+        有效期
+        邀请状态
+        生成邀请()
+        撤销邀请()
+        领取加入()
     }
     class Member["活动成员"] {
-        用户标识
         活动内角色
+        上传照片()
+        核对成员列表()
     }
     class Photo["照片"] {
         照片标识
+        是否已删除
         保存新版本()
+        申请删除()
+    }
+    class Deletion["照片删除申请"] {
+        申请状态
+        申请时间
+        处理时间
+        批准删除()
     }
     class Version["照片版本"] {
         版本标识
         版本号
+        是否当前版本
+        浏览缩略图()
+        核实出镜名单()
     }
     class Roster["出镜名单修订"] {
         修订号
         是否已确认
+        确认名单()
+        评估用途资格()
     }
-    class Subject["出镜条目"]
-    class Rating["个人评分"] {
-        分值
-        修改评分()
+    class Correction["名单纠错建议"] {
+        建议类型（漏标／错标）
+        涉及成员
+        提交纠错建议()
+    }
+    class Subject["出镜条目"] {
+        出镜身份
+        确认本人分享决定()
     }
     class Consent["分享决定"] {
         用途
-        允许或拒绝
+        决定状态（允许／拒绝）
         修改本人决定()
+    }
+    class Rating["个人评分"] {
+        分值（−1／0／+1）
+        修改评分()
     }
     class Eligibility["用途资格"] {
         用途
         是否合格
         汇总原因
+        汇总本修订资格()
     }
     class Recommendation["推荐组合"] {
         用途
         请求张数
-        有序的入选版本
+        入选版本顺序
         是否达到目标
+        公平指标与原因
+        筛选合格候选()
+        生成公平组合()
+    }
+    class Selection["最终清单"] {
+        清单标识
+        用途
+        固定条目与修订
+        复核交付资格()
+        导出原图包()
     }
 
+    Account "1" -- "0..*" Moderation : 被处置
+    Account "1" -- "0..*" Member : 参与
     Event "1" *-- "1..*" Member : 包含
+    Event "1" *-- "0..*" Invitation : 发出
     Event "1" *-- "0..*" Photo : 收录
+    Member "0..1" -- "0..*" Photo : 上传
+    Photo "1" -- "0..1" Deletion : 申请删除
     Photo "1" *-- "1..*" Version : 保留
     Version "1" *-- "1..*" Roster : 修订
+    Roster "1" -- "0..*" Correction : 收到
+    Member "1" -- "0..*" Correction : 报告
     Roster "1" *-- "0..*" Subject : 列出
     Member "1" -- "0..*" Subject : 出镜
-    Subject "1" *-- "0..2" Consent : 分用途作出决定
+    Subject "1" *-- "0..2" Consent : 分用途决定
     Member "1" -- "0..*" Rating : 给分
     Version "1" -- "0..*" Rating : 获评
-    Event "1" -- "0..*" Recommendation : 发起人请求
     Roster "1" -- "0..2" Eligibility : 按用途评估
-    Eligibility ..> Consent : 汇总本修订的决定
-    Recommendation ..> Eligibility : 筛选候选版本
-    Recommendation ..> Rating : 比较合格版本的评分
+    Eligibility ..> Consent : 汇总本修订决定
+    Event "1" -- "0..*" Recommendation : 发起人请求
+    Recommendation "0..*" --> "0..*" Version : 入选
+    Recommendation ..> Eligibility : 筛选候选
+    Recommendation ..> Rating : 比较偏好
+    Event "1" *-- "0..*" Selection : 发起人确认
+    Selection "0..*" --> "1..*" Version : 固定交付版本
+    Selection ..> Eligibility : 打包前与发送前复核

@@ -1,28 +1,31 @@
-%% UC-15。四候选示例来自 #35 / #79；推荐 HTTP 入口仍为 planned。
 sequenceDiagram
-    autonumber
+    title UC-15 获得符合用途的推荐组合（含 UC-16、UC-17）
     actor O as 发起人
-    participant UC as 推荐用例（规划中）
-    participant S as 授权服务<br/>ConsentService
-    participant DB as 版本与授权数据<br/>PhotoCatalog / JDBC
-    participant P as 资格规则<br/>Publications
-    participant ALG as 公平选片<br/>FairSelector
+    participant R as 选片推荐
+    participant A as 活动与照片版本
+    participant C as 分享授权
+    participant P as 成员偏好
+    participant E as 公平选片规则
 
-    O->>UC: 请求群内分享推荐，目标 2 张
-    loop 逐个检查 V1 至 V4
-        UC->>S: evaluateForRecommendation<br/>(活动、照片、版本、发起人、用途)
-        S->>S: requireOrganizer 核对活动发起人
-        S->>DB: lockCurrentVersion<br/>锁定照片，核对活动和当前版本
-        DB-->>S: 版本、subjectRevision、rosterConfirmed
-        S->>DB: 读取该版本当前修订的出镜名单<br/>按出镜人和请求用途左联决定
-        DB-->>S: 每位出镜者的决定（缺失为空）
-        S->>S: 缺失决定计为 PENDING
-        S->>P: evaluate(rosterConfirmed, requiredConsents)
-        P-->>S: Eligibility（资格与原因）
-        S-->>UC: 该候选在请求用途下的 Eligibility
+    O->>R: 请求群内分享推荐，指定目标张数
+    R->>A: 核对发起人权限及目标张数
+    A-->>R: 权限与目标核对结果
+    alt 无发起人权限或未设置合法目标
+        R-->>O: 拒绝请求或提示设置合法目标
+    else 权限与目标合法
+        R->>A: 读取活动成员及未删除照片的当前版本
+        A-->>R: 成员名单、V1–V4 及其名单修订和确认状态
+        R->>C: 按当前版本、最新名单修订及请求用途核对资格
+        C-->>R: V1、V2 合格，V3 待确认，V4 被拒
+        R->>P: 读取各成员对每个候选版本的评分
+        P-->>R: 成员评分，区分未评分与 0 分
+        R->>E: 提交成员名单、候选资格、评分和目标张数
+        E->>E: 排除 V3 与高分的 V4<br/>汇总排除原因
+        E->>E: 在合格版本中兼顾成员偏好<br/>确定入选顺序并计算公平指标
+        E-->>R: 入选版本、公平指标和汇总原因
+        alt 合格版本达到目标（例：目标 2 张）
+            R-->>O: 推荐 V1、V2，说明公平指标及排除原因<br/>仅展示汇总，尚待确认最终清单（UC-16）
+        else 合格版本少于目标（例：目标 3 张）
+            R-->>O: 返回 V1、V2，缺 1 张，另 2 张授权受限<br/>保留授权限制，仅使用当前版本（UC-17）
+        end
     end
-    UC->>ALG: select(SelectionInput)：4 个候选及其资格、评分矩阵、目标 2 张
-    ALG->>ALG: 校验输入，CandidateFilter.filter 排除<br/>V3（待确认）和 V4（高分、被拒）
-    ALG->>ALG: 按 max-min 选择 V1、V2
-    ALG-->>UC: SelectionResult（V1、V2，目标已满足，排除原因汇总）
-    UC-->>O: 返回推荐组合与汇总原因
