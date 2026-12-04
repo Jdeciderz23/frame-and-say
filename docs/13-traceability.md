@@ -5,7 +5,7 @@
 | 需求及验收 | 涉及用例 | GitHub 故事 | 负责人 | 增量 |
 |---|---|---|---|---|
 | [US-01](11-srs.md#us-01) | UC-02 | [#22 创建选片活动](https://github.com/Jdeciderz23/frame-and-say/issues/22) | `Jdeciderz23` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
-| [US-02](11-srs.md#us-02) | UC-05 | [#25 邀请同行者并撤销邀请](https://github.com/Jdeciderz23/frame-and-say/issues/25) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
+| [US-02](11-srs.md#us-02) | UC-05 | [#25 邀请同行者并撤销邀请](https://github.com/Jdeciderz23/frame-and-say/issues/25) · [邀请验收](design/invitation-validation.md) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-03](11-srs.md#us-03) | UC-08 | [#28 上传活动照片](https://github.com/Jdeciderz23/frame-and-say/issues/28) | `zqjiejie` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-04](11-srs.md#us-04) | UC-10 | [#30 纠正并确认出镜名单](https://github.com/Jdeciderz23/frame-and-say/issues/30) | `lzndXJ` | [2](https://github.com/Jdeciderz23/frame-and-say/milestone/2) |
 | [US-05](11-srs.md#us-05) | UC-11 | [#31 记录并修改本人评分](https://github.com/Jdeciderz23/frame-and-say/issues/31) | `kinosakuraxuan` | [2](https://github.com/Jdeciderz23/frame-and-say/milestone/2) |
@@ -17,7 +17,7 @@
 | [US-11](11-srs.md#us-11) | UC-01 | [#21 识别当前用户](https://github.com/Jdeciderz23/frame-and-say/issues/21) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-12](11-srs.md#us-12) | UC-03 | [#23 找回我加入的活动](https://github.com/Jdeciderz23/frame-and-say/issues/23) | `Jdeciderz23` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-13](11-srs.md#us-13) | UC-04 | [#24 调整活动选片目标](https://github.com/Jdeciderz23/frame-and-say/issues/24) | `Jdeciderz23` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
-| [US-14](11-srs.md#us-14) | UC-06 | [#26 接受活动邀请](https://github.com/Jdeciderz23/frame-and-say/issues/26) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
+| [US-14](11-srs.md#us-14) | UC-06 | [#26 接受活动邀请](https://github.com/Jdeciderz23/frame-and-say/issues/26) · [邀请验收](design/invitation-validation.md) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-15](11-srs.md#us-15) | UC-07 | [#27 核对成员和角色](https://github.com/Jdeciderz23/frame-and-say/issues/27) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-16](11-srs.md#us-16) | UC-09 | [#29 浏览活动缩略图](https://github.com/Jdeciderz23/frame-and-say/issues/29) | `kinosakuraxuan` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-17](11-srs.md#us-17) | UC-13 | [#33 改变本人的分享决定](https://github.com/Jdeciderz23/frame-and-say/issues/33) | `lzndXJ` | [2](https://github.com/Jdeciderz23/frame-and-say/milestone/2) |

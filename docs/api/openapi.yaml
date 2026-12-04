@@ -115,6 +115,124 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/events/{eventId}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      operationId: listEventInvitations
+      summary: 发起人查询本活动的邀请状态
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: 邀请信息，无领取凭据
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventInvitation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createEventInvitation
+      summary: 发起人生成本活动的参与者邀请
+      x-implementation-status: implemented
+      responses:
+        '201':
+          description: 新邀请。领取凭据仅在创建响应中返回。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, expiresAt, token]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  expiresAt:
+                    type: string
+                    format: date-time
+                  token:
+                    $ref: '#/components/schemas/InvitationToken'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/events/{eventId}/invitations/{invitationId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: revokeEventInvitation
+      summary: 发起人撤销本活动未领取的有效邀请
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: 已撤销，重复撤销仍返回 REVOKED。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventInvitation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          description: 邀请已过期。
+  /api/invitations/accept:
+    post:
+      operationId: acceptEventInvitation
+      summary: 由当前账号领取邀请
+      description: 服务端从邀请确定活动，新增成员角色固定为 PARTICIPANT。领取账号重复请求返回原成员关系。
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token:
+                  $ref: '#/components/schemas/InvitationToken'
+      responses:
+        '200':
+          description: 已加入指定活动，或属于同账号的重复领取。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eventId, member]
+                properties:
+                  eventId:
+                    type: string
+                    format: uuid
+                  member:
+                    $ref: '#/components/schemas/EventMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 邀请已撤销。
+        '410':
+          description: 邀请已过期。
+        '422':
+          description: 邀请已由另一个账号领取。
   /api/events/{eventId}/members:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -889,6 +1007,23 @@ components:
           minimum: 1
           maximum: 100
           nullable: true
+    InvitationToken:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{43}$'
+      description: 32 字节随机值的 Base64 URL 编码。
+    EventInvitation:
+      type: object
+      required: [id, expiresAt, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [ACTIVE, REVOKED, EXPIRED, ACCEPTED]
     EventMember:
       type: object
       required: [userId, displayName, role]
