@@ -6,6 +6,7 @@ import type { Purpose } from '../api/consent'
 import { resolveVersion } from '../api/photoVersions'
 import PhotoThumbnail from '../components/PhotoThumbnail.vue'
 import PhotoVersions from '../components/PhotoVersions.vue'
+import PhotoSubjects from '../components/PhotoSubjects.vue'
 import { selectionTargetEditor } from '../components/selectionTargetEditor'
 import SelectionTarget from '../components/SelectionTarget.vue'
 import PhotoPreference from '../components/PhotoPreference.vue'
@@ -243,8 +244,11 @@ watch([token, event], (_, __, cleanup) => {
           <PhotoVersions :event-id="event.id" :photo="activePhoto" :token="token" :selected-version-id="selectedVersionId"
             :alt="`照片 ${activePhotoNumber} 缩略图`" @current-version="updatePhotoVersion" @select-version="selectVersion">
             <template #default="{ photo }">
+              <PhotoSubjects :key="`subjects-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token"
+                :organizer="event.memberRole === 'ORGANIZER'" @refresh="refreshConsentPhoto" @saved="updatePhotoVersion" />
               <PhotoPreference :key="`preference-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token" @refresh="refreshPhotos" />
-              <PhotoConsent :key="`consent-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto" />
+              <PhotoConsent :key="`consent-${photo.photoVersionId}-${photo.subjectRevision}`"
+                :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto" />
             </template>
           </PhotoVersions>
         </section>
