@@ -6,7 +6,34 @@
 | [`85550db`](https://github.com/Jdeciderz23/frame-and-say/commit/85550db076d8cbb848eb20bcf46ee24a778de0cf) | 调研报告与首批用户故事经 [#16](https://github.com/Jdeciderz23/frame-and-say/pull/16) 合入主线。前端、后端和 MySQL Compose 均通过。[CI 记录](https://github.com/Jdeciderz23/frame-and-say/actions/runs/44682641343) |
 | [`95008d7`](https://github.com/Jdeciderz23/frame-and-say/commit/95008d7ac828cd741ac1a51a6a5b4ff2f0c2117c) | Maven 下载失败后重跑成功。Compose 检查通过 Nginx 调用业务接口，重启后再次读取活动、照片元数据和缩略图。[CI 记录](https://github.com/Jdeciderz23/frame-and-say/actions/runs/44584398646) |
 
-## 2026-11-24 私有图片存储与输入校验
+## 2026-12-04 NFR-02 小规模推荐响应时间
+
+对应 [Issue #46](https://github.com/Jdeciderz23/frame-and-say/issues/46)，负责人 `toepyue`。基于主线 `e06cba9`，本地分支 `test/46-recommendation-performance`。仅新增纯算法计时测试，未修改生产代码。
+
+### 验收证据
+
+| 要求 | 自动验证与结果 |
+|---|---|
+| 固定 10 人、100 张、完整评分与授权输入 | `RecommendationPerformanceTest.buildInput` 用种子 `20261204` 生成 10 成员 × 100 照片；评分矩阵完整（10×100 条，约 10% 显式未评分）；授权结论覆盖 `ELIGIBLE`、`CONSENT_DENIED`、`CONSENT_PENDING`、`ROSTER_UNCONFIRMED` |
+| 预热 10 次后连续计时 100 次 | 预热 10 次，`System.nanoTime` 逐次计时 100 次 |
+| 升序取第 95 个样本 ≤ 1 秒 | **P95 = 2.09 ms**（2 089 708 ns），远低于 1 秒；min 0.70 ms / median 0.93 ms / max 5.47 ms / mean 1.17 ms |
+| 保存原始耗时与配置 | 100 个原始样本（纳秒）及机器 / JVM / 种子配置写入 `backend/target/performance/nfr02-samples.txt`（构建产物目录，gitignored，不随 PR 提交） |
+
+### 实际命令与结果
+
+环境：macOS（`Mac OS X` `aarch64` `27.2.1`）、Java **21.0.2**（Oracle HotSpot 64-Bit Server VM）、Maven Wrapper（仓库 `./scripts/maven.sh`）、`maxMemoryBytes=4294967296`。
+
+```sh
+./scripts/maven.sh -B test -Dtest='RecommendationPerformanceTest'
+```
+
+结果：1 项通过；`./scripts/maven.sh -B verify` 全量 **166 项通过，0 失败、0 错误、0 跳过**。
+
+### 阈值评审
+
+1 秒为拟定阈值，最终确认见 D-07。实测 P95 约 2 ms，留有约三个数量级的余量，供团队在 D-07 讨论时参考。本指标只覆盖纯算法耗时，不含上传、网络、数据库与页面渲染。
+
+
 
 对应 [Issue #5](https://github.com/Jdeciderz23/frame-and-say/issues/5)，负责人 `zqjiejie`。
 基于主线 `bd2c171`，本地分支 `test/5-image-validation`。本次补充测试与契约说明，未修改生产存储、图片处理或成员授权代码。
