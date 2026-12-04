@@ -84,7 +84,7 @@ erDiagram
 | 操作与写入方 | 可验证的 API 示例与可见范围 |
 |---|---|
 | 活动／成员模块分别维护 events、event_members | `createEvent` 创建发起人成员关系，`listEventMembers` 仅供本活动成员 |
-| 照片模块维护 photos、photo_versions、photo_subjects | `confirmPhotoSubjects` 仅发起人可写正式名单，提交旧修订返回 409；纠错建议入口属候选 |
+| 照片模块维护 photos、photo_versions、photo_subjects、photo_subject_corrections | 活动成员按照片版本及名单修订提交纠错，由发起人查看并核实。`confirmPhotoSubjects` 仅发起人可写正式名单，提交旧修订返回 409。 |
 | 偏好模块维护 photo_preferences | `setMyPreference` 只写自己的版本评分，0 和缺少记录分别表示中性、未评 |
 | 授权模块维护 photo_consents | `getMyPublicationConsent` 读取本人状态，`setMyPublicationConsent` 限当次名单中的本人；同一版本、用途和修订分别判定 |
 | 推荐模块消费结论 | `selectPhotos` 为规划端点。发起人拟看可用与需处理的照片，公开解释仅给汇总。本人可见自己的具体决定，普通成员和管理员均无逐人决定清单 |

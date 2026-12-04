@@ -73,11 +73,21 @@ public class EventMembership {
         if (!actors.isProvisioned(targetId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found");
         }
+        ensureParticipant(eventId, targetId);
+    }
+
+    void ensureParticipant(String eventId, String targetId) {
         try {
             insert(eventId, targetId, PARTICIPANT);
         } catch (DuplicateKeyException ignored) {
             // Repeated adds are idempotent and never change a member's role.
         }
+    }
+
+    Member requireMemberRecord(String eventId, String userId) {
+        String memberRole = role(eventId, userId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.FORBIDDEN, "Event membership is required"));
+        return new Member(userId, userId, memberRole);
     }
 
     private Optional<String> role(String eventId, String actorId) {

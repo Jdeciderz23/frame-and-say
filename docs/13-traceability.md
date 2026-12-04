@@ -5,7 +5,7 @@
 | 需求及验收 | 涉及用例 | GitHub 故事 | 负责人 | 增量 |
 |---|---|---|---|---|
 | [US-01](11-srs.md#us-01) | UC-02 | [#22 创建选片活动](https://github.com/Jdeciderz23/frame-and-say/issues/22) | `Jdeciderz23` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
-| [US-02](11-srs.md#us-02) | UC-05 | [#25 邀请同行者并撤销邀请](https://github.com/Jdeciderz23/frame-and-say/issues/25) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
+| [US-02](11-srs.md#us-02) | UC-05 | [#25 邀请同行者并撤销邀请](https://github.com/Jdeciderz23/frame-and-say/issues/25) · [邀请验收](design/invitation-validation.md) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-03](11-srs.md#us-03) | UC-08 | [#28 上传活动照片](https://github.com/Jdeciderz23/frame-and-say/issues/28) | `zqjiejie` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-04](11-srs.md#us-04) | UC-10 | [#30 纠正并确认出镜名单](https://github.com/Jdeciderz23/frame-and-say/issues/30) | `lzndXJ` | [2](https://github.com/Jdeciderz23/frame-and-say/milestone/2) |
 | [US-05](11-srs.md#us-05) | UC-11 | [#31 记录并修改本人评分](https://github.com/Jdeciderz23/frame-and-say/issues/31) | `kinosakuraxuan` | [2](https://github.com/Jdeciderz23/frame-and-say/milestone/2) |
@@ -17,7 +17,7 @@
 | [US-11](11-srs.md#us-11) | UC-01 | [#21 识别当前用户](https://github.com/Jdeciderz23/frame-and-say/issues/21) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-12](11-srs.md#us-12) | UC-03 | [#23 找回我加入的活动](https://github.com/Jdeciderz23/frame-and-say/issues/23) | `Jdeciderz23` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-13](11-srs.md#us-13) | UC-04 | [#24 调整活动选片目标](https://github.com/Jdeciderz23/frame-and-say/issues/24) | `Jdeciderz23` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
-| [US-14](11-srs.md#us-14) | UC-06 | [#26 接受活动邀请](https://github.com/Jdeciderz23/frame-and-say/issues/26) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
+| [US-14](11-srs.md#us-14) | UC-06 | [#26 接受活动邀请](https://github.com/Jdeciderz23/frame-and-say/issues/26) · [邀请验收](design/invitation-validation.md) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-15](11-srs.md#us-15) | UC-07 | [#27 核对成员和角色](https://github.com/Jdeciderz23/frame-and-say/issues/27) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-16](11-srs.md#us-16) | UC-09 | [#29 浏览活动缩略图](https://github.com/Jdeciderz23/frame-and-say/issues/29) | `kinosakuraxuan` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-17](11-srs.md#us-17) | UC-13 | [#33 改变本人的分享决定](https://github.com/Jdeciderz23/frame-and-say/issues/33) | `lzndXJ` | [2](https://github.com/Jdeciderz23/frame-and-say/milestone/2) |
@@ -39,6 +39,7 @@
 
 | 需求与用例 | 图中要核对的关系或操作 | 任务与验证记录 |
 |---|---|---|
+| [US-04 · UC-10 纠正并确认出镜名单](11-srs.md#uc-10) | 成员按照片版本和修订提交建议，由发起人核对并保存正式名单。有效修改后需重新确认分享决定。 | [#30](https://github.com/Jdeciderz23/frame-and-say/issues/30) · [两身份纠错、核对和过期复验](design/subject-correction-validation.md) |
 | [US-05 · UC-11 记录并修改本人评分](11-srs.md#uc-11) | 活动成员对一个照片版本最多保留一条个人评分。未评分时没有记录，提交「一般」后值为 `0`。修改名单不影响该版本上的评分。 | [#31](https://github.com/Jdeciderz23/frame-and-say/issues/31) · [手机刷新后读回 0，另一张照片仍未评](design/dark-photo-viewer-validation.md#第一轮实测) · [评分替换和修订测试](../backend/src/test/java/com/groupphoto/consensus/photo/PhotoWorkflowIntegrationTest.java) |
 | [US-06 · UC-12 分别决定两种分享用途](11-srs.md#uc-12) | 同一版本、名单修订和出镜成员，群内、公开各有一个决定状态。在合照 V2 上分别提交 `ALLOW` 和 `DENY` 后，两项可独立读回。新版本或新的名单修订需要重新确认。 | [#32](https://github.com/Jdeciderz23/frame-and-say/issues/32) · [两身份 HTTP 实测](design/consent-validation.md#两身份-http-复现) · [关闭、无权和过期的页面实测](design/consent-validation.md#移动页面联调) · [授权边界测试](../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java) |
 | [US-08 · UC-15 获得符合用途的推荐组合](11-srs.md#uc-15) | 每个候选都经授权服务核对发起人和当前版本。服务按版本、当前名单修订、出镜者和请求用途读取决定，缺失按待确认处理，再由资格规则汇总。同一人对同一版本允许群内、拒绝公开时，两种用途读到各自的决定。算法按返回资格过滤，再按评分选片。 | [#35](https://github.com/Jdeciderz23/frame-and-say/issues/35) · [顺序图源](../models/recommendation-sequence.mmd) · [授权读取](../backend/src/main/java/com/groupphoto/consensus/authorization/ConsentService.java) · [用途隔离、名单修订和换版测试](../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java) · [四候选过滤与排序测试](https://github.com/Jdeciderz23/frame-and-say/blob/140e413e2340fdaa4b25eb9311f7d999e20a8ab8/backend/src/test/java/com/groupphoto/consensus/recommendation/FairSelectorTest.java#L162-L212) |

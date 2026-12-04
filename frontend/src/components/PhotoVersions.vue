@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { AlbumRequestError, albumError, photoUploadOutcomeUnknown, type AlbumPhoto } from '../api/album'
-import { listVersions, saveVersion, type PhotoVersionHistory } from '../api/photoVersions'
+import { listVersions, newestRosterSnapshot, saveVersion, type PhotoVersionHistory } from '../api/photoVersions'
 import PhotoThumbnail from './PhotoThumbnail.vue'
 
 const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string; alt: string; selectedVersionId: string }>()
@@ -11,6 +11,10 @@ const latest = computed(() => history.value?.versions[0])
 const selected = computed(() => props.selectedVersionId
   ? history.value?.versions.find(item => item.photo.photoVersionId === props.selectedVersionId)
   : latest.value)
+const currentPhoto = computed(() => {
+  const current = latest.value?.photo
+  return current && newestRosterSnapshot(current, props.photo)
+})
 const input = ref<HTMLInputElement>()
 const retry = ref(0)
 const loading = ref(false)
@@ -113,7 +117,7 @@ async function submit() {
           版本 {{ item.versionNumber }}{{ item === latest ? '（当前）' : '' }}
         </option>
       </select>
-      <p v-if="selected === latest && !latest.photo.rosterConfirmed" class="muted">当前版本的出镜名单尚未确认。</p>
+      <p v-if="selected === latest && !currentPhoto?.rosterConfirmed" class="muted">当前版本的出镜名单尚未确认。</p>
     </template>
     <p v-if="history && selectedVersionId && !selected" role="status">该照片没有链接中指定的版本。</p>
     <PhotoThumbnail v-if="selected || !selectedVersionId" :event-id="eventId" :photo="selected?.photo ?? photo" :token="token"
@@ -132,7 +136,7 @@ async function submit() {
     <p v-if="saveError" class="error-message" role="alert">{{ saveError }}</p>
     <button v-if="refreshNeeded && !loading && !historyError" class="button secondary" type="button"
       @click="retry++">刷新版本列表</button>
-    <slot v-if="selected && selected === latest && !refreshNeeded" :photo="selected.photo" />
+    <slot v-if="selected && selected === latest && currentPhoto && !refreshNeeded" :photo="currentPhoto" />
   </div>
 </template>
 
