@@ -13,3 +13,7 @@
 | B 用暂停前的令牌请求活动列表和缩略图；M 再尝试读取缩略图。 | B 的受保护请求被拒，M 仍受活动访问规则约束。 | 三次均为 `403`。公开健康探针仍为 `200`。 |
 
 [三身份集成测试](../../backend/src/test/java/com/groupphoto/consensus/photo/AccountModerationIntegrationTest.java) 以 A 为活动发起人，B 为活动普通成员，M 为独立且未入组的系统管理员。该测试同时覆盖未认证请求、伪造操作者头、普通账号读取审计被拒，以及同一活动的 A 在暂停后仍可读取照片。
+
+## Compose 复验
+
+在新建的测试 Compose 环境中，在项目 `.env` 设置 `APP_ADMIN_USER_IDS=organizer` 并启动 app profile。已有容器须先应用新的环境变量配置。执行 `node --env-file=.env scripts/smoke-account-suspension.mjs`，脚本会实际暂停合成账号 `participant`。CI 在其它业务验收完成后执行此步骤，核对普通账号不能处置、管理员可暂停并读回记录、照片访问边界保持有效。未设置管理员时 Compose 传入空名单。

@@ -77,6 +77,12 @@ jobs:
           node --env-file=.env scripts/smoke-photo-storage.mjs verify "$RUNNER_TEMP/frame-say-photos.json" --compose
           node --env-file=.env scripts/smoke-reviewed-export.mjs verify "$RUNNER_TEMP/frame-say-export.json"
           node --env-file=.env scripts/smoke-photo-deletion.mjs verify "$RUNNER_TEMP/frame-say-deletion.json"
+      - name: Verify configured administrator suspension
+        env:
+          APP_ADMIN_USER_IDS: organizer
+        run: |
+          docker compose --profile app up -d --wait --wait-timeout 120 backend
+          node --env-file=.env scripts/smoke-account-suspension.mjs
       - if: failure()
         run: docker compose --profile app logs --no-color --tail 80
       - if: always()
