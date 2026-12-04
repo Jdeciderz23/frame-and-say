@@ -1,32 +1,35 @@
-%% UC-12、UC-13。一个实例对应本人、照片版本、出镜名单修订和分享用途。
+---
+config:
+  layout: elk
+  themeCSS: |
+    .edgeLabel div {
+      white-space: nowrap !important;
+      max-width: none !important;
+      width: max-content !important;
+    }
+---
+%% UC-12、UC-13、UC-20、UC-23。一个实例对应本人 × 照片版本 × 出镜名单修订 × 分享用途。
 stateDiagram-v2
     direction LR
-    state "当前版本与名单修订" as Current {
+    [*] --> Current : 发起人确认名单 [含本人]<br/>/ 初始化为待确认
+
+    state "当前版本与名单修订（群内分享与公开发布各自独立）" as Current {
         direction TB
         state "待确认 PENDING" as Pending
         state "已允许 ALLOW" as Allowed
         state "已拒绝 DENY" as Denied
-        [*] --> Pending
-        Pending --> Allowed : 本人提交允许
-        Pending --> Denied : 本人提交拒绝
-        Allowed --> Denied : 本人改为拒绝
-        Denied --> Allowed : 本人改为允许
-    }
-    state "原决定退出当前资格计算" as Superseded
-    [*] --> Current : 名单已确认且包含本人
-    Current --> Superseded : 名单有效变更或照片换版
-    Superseded --> [*]
 
-    note right of Current
-        群内分享 INTERNAL_SHARE
-        公开发布 PUBLIC_POST
-        两个用途各有独立状态。
-        取消或关闭面板不写入，已保存的决定保留。
-        重复确认相同名单保留原修订和决定。
-        版本与修订匹配时，名单外的成员提交返回 403。
-    end note
-    note right of Superseded
-        版本或修订过期，或名单尚未确认，提交返回 409。
-        刷新并核对当前照片和名单，再重新选择并确认。
-        新修订或新版本的确认名单包含本人时，从 PENDING 开始。
-    end note
+        [*] --> Pending
+        Pending --> Denied : 提交拒绝 [版本修订匹配]<br/>/ 保存并置为不合格
+        Pending --> Allowed : 提交允许 [版本修订匹配]<br/>/ 保存并更新用途资格
+        Allowed --> Denied : 改为拒绝 [版本修订匹配]<br/>/ 更新并使原清单失效
+        Denied --> Allowed : 改为允许 [版本修订匹配]<br/>/ 更新并重算用途资格
+    }
+
+    state "已失效" as Superseded
+    Superseded : 新修订或新版本包含本人时，开启新实例从待确认开始
+
+    Current --> Current : 取消关闭、重复确认同名单或提交失败<br/>[成员未变／网络异常／非名单本人]<br/>/ 不写入，保留当前决定
+    Current --> Superseded : 名单变更、照片换版或删除获批<br/>/ 退出当前资格计算
+    Superseded --> Superseded : 旧版本或旧修订提交<br/>[已过期／名单未确认]<br/>/ 拒绝并提示刷新核对
+    Superseded --> [*]

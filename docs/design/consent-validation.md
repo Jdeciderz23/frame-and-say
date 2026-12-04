@@ -79,4 +79,5 @@ A 是 `organizer`，活动发起人。B 是 `participant`，已入组，也是�
 
 - 前端 `pnpm.cmd --dir frontend test` 的 41 项全部通过，`pnpm.cmd --dir frontend build` 的类型检查和生产构建通过。
 - 后端在独立构建目录执行 Maven Wrapper `-B verify`，157 项全部通过并成功打包。其中授权边界 13 项、照片流程 17 项、整单导出 6 项，覆盖用途资格过滤、名单与版本失效、ZIP 准备完成后的最终复核。[授权边界测试](../../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java) · [照片流程测试](../../backend/src/test/java/com/groupphoto/consensus/photo/PhotoWorkflowIntegrationTest.java) · [整单导出测试](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java)
-- 使用 Mermaid CLI 11.12.0 和本机 Chrome 将 `models/consent-state.mmd` 重新渲染为 `models/previews/consent-state.png`，使用 `-b white -w 1600`。核对两个用途、三个状态及 403、409 的图中标注。
+- [分享决定状态图](../../models/previews/consent-state.png)用一条自环表示取消、重复确认相同名单或提交失败时保留当前决定。名单外的成员提交对应 `403`。若因网络中断未收到保存结果，重开面板可读回服务端记录。
+- 旧版本、旧修订或名单尚未确认时提交，对应 `409`。沿「提示刷新核对」走查，确认页面读回当前版本、名单和本人的决定，再由本人重新选择。
