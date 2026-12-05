@@ -83,3 +83,20 @@ Windows 上以 Chromium 模拟 375×667、DPR 2，通过真实 Vite 代理访问
 与主线 `e665b4c` 合入后重新执行上述流程并更新截图。后端 167 项测试、前端 47 项测试及构建通过。
 
 [活动封面](assets/viewer-cover-375.png) · [深色观片](assets/viewer-photo-375.png) · [三档评价](assets/viewer-rating-375.png) · [公开确认](assets/viewer-consent-375.png)
+
+<a id="album-workspace-check"></a>
+
+## 三栏选片工作台复测
+
+桌面界面按预设图分为活动导航、大图与缩略图、评片与版本三栏。Vue 样式采用 Astryx 的语义颜色、间距、圆角和键盘焦点规范。小于 1080 CSS px 时沿用手机深色观片布局。预览仍通过现有的受保护缩略图接口，图片最长边为 320 px。[Astryx Tokens](https://astryx.atmeta.com/docs/tokens)
+
+| 检查 | 记录 |
+| --- | --- |
+| 桌面工作台 | Chromium 1586×992，使用 Vite 与 Java 21/H2。三栏、缩放与恢复适应、前后切图、键盘换页签、历史版本刷新、邀请弹窗和关闭回焦均通过。1080 px 宽时无整页横向溢出。 |
+| 手机观片 | Chromium 375×667、DPR 2，封面到深色观片、缩略图高亮、换图换版和空相册提示通过。刷新读回 `0 / ALLOW / DENY`，关闭、取消和 Esc 产生 0 次授权写入。预览 `503`、名单修订 `409` 的恢复已验证。 |
+| 推荐回归 | 选 2 张、缺 1 张、授权受限 2 张，最低成员效用 1、总效用 2。把本次目标改成 2 后重算，同一组合显示为完整。 |
+| 前端构建 | 在 `frontend` 执行 `pnpm run build` 及 `pnpm test`，类型检查、生产构建和 47 项测试通过。 |
+
+桌面截图中的海岸照片由 ImageGen 生成为本地演示数据。手机截图使用此前的合成夹具。
+
+[桌面 1586×992](assets/workspace-desktop.png) · [手机 375×667](assets/workspace-mobile.png) · [手机公开确认](assets/workspace-mobile-consent.png)

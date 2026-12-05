@@ -54,6 +54,11 @@ main:focus {
   display: none;
 }
 
+@media (min-width: 1080px) {
+  #app:has(.album-page.has-album) > :is(.site-header, .site-footer) { display: none; }
+  #main-content:has(> .album-page.has-album) { max-width: none; }
+}
+
 .site-header {
   height:112px;
   display:flex;

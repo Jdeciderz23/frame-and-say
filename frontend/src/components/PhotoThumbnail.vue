@@ -13,7 +13,10 @@ const url = ref('')
 const failed = ref(false)
 const retry = ref(0)
 
-watch(() => [props.eventId, props.photo, props.token, retry.value] as const, async ([eventId, photo, token], _, cleanup) => {
+watch([
+  () => props.eventId, () => props.photo.photoId, () => props.photo.photoVersionId,
+  () => props.photo.thumbnailAvailable, () => props.token, retry,
+], async ([eventId, , , thumbnailAvailable, token], _, cleanup) => {
   const controller = new AbortController()
   let objectUrl = ''
   cleanup(() => {
@@ -22,10 +25,10 @@ watch(() => [props.eventId, props.photo, props.token, retry.value] as const, asy
   })
   url.value = ''
   failed.value = false
-  if (!photo.thumbnailAvailable) return
+  if (!thumbnailAvailable) return
 
   try {
-    const blob = await readThumbnail(eventId, photo, token, controller.signal)
+    const blob = await readThumbnail(eventId, props.photo, token, controller.signal)
     if (!controller.signal.aborted) {
       objectUrl = URL.createObjectURL(blob)
       url.value = objectUrl
@@ -70,8 +73,8 @@ watch(() => [props.eventId, props.photo, props.token, retry.value] as const, asy
 
 .thumbnail-cover, .thumbnail-preview, .thumbnail-strip {
   border-radius: 0;
-  background: #11161c;
-  color: #e8e0d6;
+  background: var(--photo-preview-background, #11161c);
+  color: var(--muted, #e8e0d6);
 }
 
 .thumbnail-cover { aspect-ratio: 16 / 8; }
