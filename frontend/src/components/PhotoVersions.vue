@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { AlbumRequestError, albumError, photoUploadOutcomeUnknown, type AlbumPhoto } from '../api/album'
-import { listVersions, saveVersion, type PhotoVersionHistory } from '../api/photoVersions'
+import { listVersions, newestRosterSnapshot, saveVersion, type PhotoVersionHistory } from '../api/photoVersions'
 import PhotoThumbnail from './PhotoThumbnail.vue'
 
 const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string; alt: string; selectedVersionId: string }>()
@@ -11,6 +11,10 @@ const latest = computed(() => history.value?.versions[0])
 const selected = computed(() => props.selectedVersionId
   ? history.value?.versions.find(item => item.photo.photoVersionId === props.selectedVersionId)
   : latest.value)
+const currentPhoto = computed(() => {
+  const current = latest.value?.photo
+  return current && newestRosterSnapshot(current, props.photo)
+})
 const input = ref<HTMLInputElement>()
 const retry = ref(0)
 const loading = ref(false)
@@ -113,7 +117,7 @@ async function submit() {
       :alt="selected ? `${alt}，版本 ${selected.versionNumber}` : alt" variant="preview" />
     <p v-if="history && selectedVersionId && !selected" role="status">该照片没有链接中指定的版本。</p>
     <slot name="navigation" />
-    <slot v-if="selected && selected === latest && !refreshNeeded" :photo="selected.photo" />
+    <slot v-if="selected && selected === latest && currentPhoto && !refreshNeeded" :photo="currentPhoto" />
     <template v-if="latest">
       <div class="version-control">
         <label for="photo-version">照片版本</label>
@@ -125,7 +129,7 @@ async function submit() {
           </option>
         </select>
       </div>
-      <p v-if="selected === latest && !latest.photo.rosterConfirmed" class="muted">当前版本的出镜名单尚未确认。</p>
+      <p v-if="selected === latest && !currentPhoto?.rosterConfirmed" class="muted">当前版本的出镜名单尚未确认。</p>
     </template>
 
     <form v-if="history?.canCreateVersion && latest && selected === latest && !refreshNeeded" class="save-version" @submit.prevent="submit">

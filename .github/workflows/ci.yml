@@ -46,6 +46,7 @@ jobs:
     timeout-minutes: 18
     env:
       COMPOSE_PROJECT_NAME: frame-say-ci
+      APP_INVITATIONS_TTL: PT20S
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,6 +55,8 @@ jobs:
       - run: ./scripts/init-env.sh
       - name: Build and wait for MySQL and the HTTP services
         run: docker compose --profile app up -d --build --wait --wait-timeout 180
+      - name: Verify configured invitation lifetime through Nginx
+        run: node --env-file=.env scripts/smoke-invitation-lifetime.mjs
       - name: Validate the business API against MySQL via Nginx
         run: node --env-file=.env scripts/smoke-compose.mjs create "$RUNNER_TEMP/frame-say-smoke.json"
       - name: Validate photo upload limits and snapshot private files via Nginx
@@ -77,6 +80,12 @@ jobs:
           node --env-file=.env scripts/smoke-photo-storage.mjs verify "$RUNNER_TEMP/frame-say-photos.json" --compose
           node --env-file=.env scripts/smoke-reviewed-export.mjs verify "$RUNNER_TEMP/frame-say-export.json"
           node --env-file=.env scripts/smoke-photo-deletion.mjs verify "$RUNNER_TEMP/frame-say-deletion.json"
+      - name: Verify configured administrator suspension
+        env:
+          APP_ADMIN_USER_IDS: organizer
+        run: |
+          docker compose --profile app up -d --wait --wait-timeout 120 backend
+          node --env-file=.env scripts/smoke-account-suspension.mjs
       - if: failure()
         run: docker compose --profile app logs --no-color --tail 80
       - if: always()

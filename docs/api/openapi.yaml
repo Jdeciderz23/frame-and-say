@@ -115,6 +115,124 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/events/{eventId}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      operationId: listEventInvitations
+      summary: 发起人查询本活动的邀请状态
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: 邀请信息，无领取凭据
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventInvitation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createEventInvitation
+      summary: 发起人生成本活动的参与者邀请
+      x-implementation-status: implemented
+      responses:
+        '201':
+          description: 新邀请。领取凭据仅在创建响应中返回。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, expiresAt, token]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  expiresAt:
+                    type: string
+                    format: date-time
+                  token:
+                    $ref: '#/components/schemas/InvitationToken'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/events/{eventId}/invitations/{invitationId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: revokeEventInvitation
+      summary: 发起人撤销本活动未领取的有效邀请
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: 已撤销，重复撤销仍返回 REVOKED。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventInvitation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          description: 邀请已过期。
+  /api/invitations/accept:
+    post:
+      operationId: acceptEventInvitation
+      summary: 由当前账号领取邀请
+      description: 服务端从邀请确定活动，新增成员角色固定为 PARTICIPANT。领取账号重复请求返回原成员关系。
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token:
+                  $ref: '#/components/schemas/InvitationToken'
+      responses:
+        '200':
+          description: 已加入指定活动，或属于同账号的重复领取。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eventId, member]
+                properties:
+                  eventId:
+                    type: string
+                    format: uuid
+                  member:
+                    $ref: '#/components/schemas/EventMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 邀请已撤销。
+        '410':
+          description: 邀请已过期。
+        '422':
+          description: 邀请已由另一个账号领取。
   /api/events/{eventId}/members:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -621,6 +739,88 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/events/{eventId}/photos/{photoId}/versions/{photoVersionId}/subject-corrections:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/PhotoId'
+      - $ref: '#/components/parameters/PhotoVersionPath'
+    get:
+      operationId: listSubjectCorrections
+      summary: 发起人读取当前名单修订的纠错建议
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: 当前修订及绑定到该修订的建议
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subjectRevision, corrections]
+                properties:
+                  subjectRevision:
+                    $ref: '#/components/schemas/SubjectRevision'
+                  corrections:
+                    type: array
+                    items:
+                      type: object
+                      required: [reporterId, userId, includeSubject]
+                      properties:
+                        reporterId:
+                          type: string
+                        userId:
+                          type: string
+                        includeSubject:
+                          type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/events/{eventId}/photos/{photoId}/versions/{photoVersionId}/subject-corrections/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/PhotoId'
+      - $ref: '#/components/parameters/PhotoVersionPath'
+      - name: userId
+        in: path
+        required: true
+        description: 建议核对的本活动成员。提交人由登录身份确定。
+        schema:
+          type: string
+    put:
+      operationId: reportSubjectCorrection
+      summary: 活动成员提交或更正一条名单建议
+      description: 同一个提交人对同一版本、修订和被建议成员保留一条建议。提交不修改正式名单或分享许可。
+      x-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subjectRevision, includeSubject]
+              properties:
+                subjectRevision:
+                  $ref: '#/components/schemas/SubjectRevision'
+                includeSubject:
+                  type: boolean
+                  description: true 表示建议加入，false 表示建议移除。
+      responses:
+        '204':
+          description: 已记录建议
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/events/{eventId}/photos/{photoId}/preferences/me:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -826,6 +1026,51 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/admin/accounts/{userId}/suspension:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        description: 需要暂停的普通账号 ID
+        schema:
+          type: string
+    put:
+      operationId: suspendAccount
+      summary: 系统管理员暂停普通账号
+      description: 暂停后已持有该账号凭据的受保护请求返回 403。重复暂停返回首次处置记录。
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: 处置结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSuspension'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 目标账号也具有系统管理权限。
+    get:
+      operationId: getAccountSuspension
+      summary: 系统管理员读取暂停处置记录
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: 暂停记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSuspension'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -887,6 +1132,23 @@ components:
           minimum: 1
           maximum: 100
           nullable: true
+    InvitationToken:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{43}$'
+      description: 32 字节随机值的 Base64 URL 编码。
+    EventInvitation:
+      type: object
+      required: [id, expiresAt, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [ACTIVE, REVOKED, EXPIRED, ACCEPTED]
     EventMember:
       type: object
       required: [userId, displayName, role]
@@ -1094,6 +1356,23 @@ components:
               type: number
             totalMemberUtility:
               type: number
+    AccountSuspension:
+      type: object
+      required: [targetUserId, actorUserId, action, result, occurredAt]
+      properties:
+        targetUserId:
+          type: string
+        actorUserId:
+          type: string
+        action:
+          type: string
+          enum: [SUSPEND]
+        result:
+          type: string
+          enum: [SUSPENDED]
+        occurredAt:
+          type: string
+          format: date-time
     Problem:
       type: object
       required: [title, status]

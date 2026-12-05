@@ -30,11 +30,13 @@ class PhotoController {
     private final CurrentActor actor;
     private final PhotoService photos;
     private final PhotoCatalog catalog;
+    private final SubjectCorrections corrections;
 
-    PhotoController(CurrentActor actor, PhotoService photos, PhotoCatalog catalog) {
+    PhotoController(CurrentActor actor, PhotoService photos, PhotoCatalog catalog, SubjectCorrections corrections) {
         this.actor = actor;
         this.photos = photos;
         this.catalog = catalog;
+        this.corrections = corrections;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -90,6 +92,23 @@ class PhotoController {
 
     record ChangeSubjects(@NotNull @PositiveOrZero Long subjectRevision,
                           @NotNull @Size(max = 10) List<@NotBlank @Size(max = 64) String> userIds) {}
+
+    @GetMapping("/{photoId}/versions/{photoVersionId}/subject-corrections")
+    SubjectCorrections.Review listCorrections(@PathVariable String eventId, @PathVariable String photoId,
+                                              @PathVariable String photoVersionId) {
+        return corrections.list(eventId, photoId, photoVersionId, actor.requireId());
+    }
+
+    @PutMapping("/{photoId}/versions/{photoVersionId}/subject-corrections/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void reportCorrection(@PathVariable String eventId, @PathVariable String photoId,
+                          @PathVariable String photoVersionId, @PathVariable String userId,
+                          @Valid @RequestBody ReportCorrection request) {
+        corrections.report(eventId, photoId, photoVersionId, actor.requireId(), userId,
+                request.subjectRevision(), request.includeSubject());
+    }
+
+    record ReportCorrection(@NotNull @PositiveOrZero Long subjectRevision, @NotNull Boolean includeSubject) {}
 
     record SubjectRoster(String photoVersionId, long subjectRevision, boolean rosterConfirmed, List<String> userIds) {}
 

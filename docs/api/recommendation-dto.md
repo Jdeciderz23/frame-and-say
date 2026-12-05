@@ -135,4 +135,4 @@
 | [#37](https://github.com/Jdeciderz23/frame-and-say/issues/37) | 群内目标 3 张，选 2 张、缺 1 张、授权受限 2 张。响应只有公开原因码和数量。 |
 | [#38](https://github.com/Jdeciderz23/frame-and-say/issues/38) | 本次目标改为 2 张，重算后返回同一组合和顺序，状态为完整。活动已保存的目标仍为 3 张。 |
 
-使用 Windows、Chromium、Vite 和 Java 21/H2 复现。同一接口的集成测试也覆盖切换用途、当前版本更新、普通成员和匿名身份的边界。[结果截图](../design/assets/recommendation-375.png) · [集成测试](../../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java)
+使用 Windows、Chromium、Vite 和 Java 21/H2 复现。同一接口的集成测试也覆盖切换用途、当前版本更新、普通成员和匿名身份的边界。[目标 3 张截图](../design/assets/recommendation-375.png) · [重算目标 2 张截图](../design/assets/recommendation-recalculation-375.png) · [集成测试](../../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java)
