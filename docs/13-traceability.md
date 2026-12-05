@@ -62,6 +62,8 @@
 
 **复核记录（2026-11-29）。** 评分、授权和推荐共 26 项测试通过。其中 `purposesAreIndependentAndRevocationChangesEligibility` 和 `rosterChangeRequiresRefreshAndNewExplicitDecisions` 通过授权服务复核用途隔离和名单修订。另在 #79 的提交 `140e413` 复跑四候选契约测试，输入已含资格。待确认的 V3 和高分被拒的 V4 均被排除，两次调用均按 V1、V2 返回。推荐 HTTP 入口在契约中标为 `planned`。分享决定的关闭、拒绝越权提交和过期恢复见[两身份验收](design/consent-validation.md)。[推荐契约](api/recommendation-dto.md) · [四候选场景 PR #79](https://github.com/Jdeciderz23/frame-and-say/pull/79)
 
+**复测记录（2026-12-05）。** US-05 和 US-06 在新版观片复现评分、分用途授权、取消和过期恢复。US-08 由推荐接口读取实际活动数据，US-18 至 US-20 通过同一四候选活动核对解释、缺口和重算。[新版观片复测](design/dark-photo-viewer-validation.md#dark-viewer-branch-check) · [推荐接口联调](api/recommendation-dto.md#recommendation-http-check)
+
 US-15 对应类图中的「活动成员」及其在活动内的角色。UC-07 实测同一活动的发起人与参与者读回相同成员名单，非成员读取返回 `403`。 [#27](https://github.com/Jdeciderz23/frame-and-say/issues/27) · [成员与角色验收](design/event-members-validation.md)
 
 ## 首批故事的完整使用路径
