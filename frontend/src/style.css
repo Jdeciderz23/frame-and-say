@@ -50,6 +50,10 @@ main:focus {
   margin:0 auto;
 }
 
+#app:has(.album-page.is-viewing) > :is(.site-header, .site-footer) {
+  display: none;
+}
+
 .site-header {
   height:112px;
   display:flex;

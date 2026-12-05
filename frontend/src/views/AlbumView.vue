@@ -13,6 +13,7 @@ import PhotoConsent from '../components/PhotoConsent.vue'
 import EventShareProgress from '../components/EventShareProgress.vue'
 import ConfirmedSelections from '../components/ConfirmedSelections.vue'
 import PhotoUploadForm from '../components/PhotoUploadForm.vue'
+import PhotoRecommendation from '../components/PhotoRecommendation.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -52,16 +53,33 @@ const activePhoto = computed(() => photos.value.find(item =>
 const selectedVersionId = computed(() => versionKey.value
   || (activePhoto.value && photoKey.value !== activePhoto.value.photoId ? photoKey.value : ''))
 const activePhotoNumber = computed(() => activePhoto.value ? photos.value.indexOf(activePhoto.value) + 1 : 0)
+const lastViewed = new Map<string, { photo: string; version: string }>()
 const photoHeading = useTemplateRef<HTMLHeadingElement>('photoHeading')
 const albumHeading = useTemplateRef<HTMLHeadingElement>('albumHeading')
+const viewerStrip = useTemplateRef<HTMLUListElement>('viewerStrip')
 
 watch([() => route.fullPath, token], () => {
   consentRefreshPath = undefined
 }, { flush: 'sync' })
 
-watch(activePhoto, (photo, previousPhoto) => {
-  if (photo) photoHeading.value?.focus()
-  else if (previousPhoto && !route.query.photo) albumHeading.value?.focus()
+watch(token, () => lastViewed.clear(), { flush: 'sync' })
+watch([activePhoto, selectedVersionId], ([photo, version]) => {
+  if (photo) lastViewed.set(eventId.value, { photo: photo.photoId, version: version || photo.photoVersionId })
+}, { flush: 'post' })
+
+watch([photoHeading, photoKey], ([heading, key], [previous, oldKey]) => {
+  if (heading && (heading !== previous || key !== oldKey)) {
+    heading.focus({ preventScroll: true })
+    const strip = viewerStrip.value
+    const current = strip?.querySelector('[aria-current]')
+    if (strip && current) {
+      const track = strip.getBoundingClientRect()
+      const item = current.getBoundingClientRect()
+      strip.scrollLeft += Math.min(0, item.left - track.left - 4) + Math.max(0, item.right - track.right + 4)
+    }
+  } else if (!key && oldKey) {
+    albumHeading.value?.focus({ preventScroll: true })
+  }
 }, { flush: 'post' })
 
 function connect() {
@@ -84,7 +102,17 @@ function chooseEvent(eventId: string) {
 }
 
 function openPhoto(photo?: AlbumPhoto) {
+  if (photo && activePhoto.value?.photoId === photo.photoId) return
   void router.push({ query: { event: eventId.value, photo: photo?.photoId, version: photo?.photoVersionId } })
+}
+
+function startViewing() {
+  const saved = lastViewed.get(eventId.value)
+  if (saved && photos.value.some(photo => photo.photoId === saved.photo)) {
+    void router.push({ query: { event: eventId.value, ...saved } })
+  } else {
+    openPhoto(photos.value[0])
+  }
 }
 
 function selectVersion(versionId: string) {
@@ -189,7 +217,7 @@ watch([token, event], (_, __, cleanup) => {
 </script>
 
 <template>
-  <section class="album-page">
+  <section class="album-page" :class="{ 'is-viewing': activePhoto && !photosLoading && !photosError }">
     <h1>活动相册</h1>
     <div class="album-connection">
       <form v-if="!token || eventsError" @submit.prevent="connect">
@@ -211,20 +239,16 @@ watch([token, event], (_, __, cleanup) => {
       <button class="button secondary" type="button" @click="eventsRetry++">重试活动列表</button>
     </div>
     <p v-else-if="token && !events.length">当前身份没有可访问的活动。</p>
-    <template v-else-if="events.length">
+    <div v-else-if="events.length" class="album-picker">
       <label for="album-event">活动</label>
       <select id="album-event" :value="event?.id ?? ''" @change="chooseEvent(($event.target as HTMLSelectElement).value)">
         <option value="">请选择活动</option>
         <option v-for="item in events" :key="item.id" :value="item.id">{{ item.name }}</option>
       </select>
       <p v-if="eventId && !event" role="status">当前身份无法访问链接中的活动。</p>
-    </template>
+    </div>
 
-    <section v-if="event" aria-labelledby="album-heading">
-      <h2 id="album-heading" ref="albumHeading" tabindex="-1">{{ event.name }}</h2>
-      <SelectionTarget :key="'target-' + event.id" :event="event" :editor="editorFor(event)" />
-      <PhotoUploadForm v-show="!activePhoto" :key="event.id" :event-id="event.id" :token="token"
-        :refresh-photos="refreshPhotos" @uploaded="refreshPhotos" />
+    <section v-if="event" class="event-album" :aria-label="event.name">
       <p v-if="photosLoading" role="status">正在加载照片…</p>
       <div v-else-if="photosError">
         <p class="error-message" role="alert">{{ photosError }}</p>
@@ -237,32 +261,74 @@ watch([token, event], (_, __, cleanup) => {
           <button class="button secondary" type="button" @click="versionLinkRetry++">重试打开照片</button>
         </div>
         <p v-else-if="photoKey && !activePhoto && !resolvingVersion" role="status">链接中的照片版本不可用。</p>
-        <section v-if="activePhoto" :key="activePhoto.photoId" class="photo-detail" aria-labelledby="photo-heading">
-          <button type="button" class="button secondary" @click="openPhoto()">返回照片列表</button>
-          <h3 id="photo-heading" ref="photoHeading" tabindex="-1">照片 {{ activePhotoNumber }}</h3>
+        <section v-if="activePhoto" class="photo-detail" aria-labelledby="photo-heading">
+          <header class="viewer-header">
+            <button type="button" class="button viewer-back" aria-label="返回照片列表" @click="openPhoto()">
+              <span aria-hidden="true">‹</span>
+            </button>
+            <span class="viewer-event-name">{{ event.name }}</span>
+            <span class="viewer-counter" aria-hidden="true">{{ activePhotoNumber }} / {{ photos.length }}</span>
+          </header>
           <PhotoVersions :event-id="event.id" :photo="activePhoto" :token="token" :selected-version-id="selectedVersionId"
-            :alt="`照片 ${activePhotoNumber} 缩略图`" @current-version="updatePhotoVersion" @select-version="selectVersion">
+            :alt="`照片 ${activePhotoNumber} 预览`" @current-version="updatePhotoVersion" @select-version="selectVersion">
+            <template #navigation>
+              <div class="viewer-navigation">
+                <h2 id="photo-heading" ref="photoHeading" tabindex="-1">照片 {{ activePhotoNumber }}</h2>
+                <ul ref="viewerStrip" class="filmstrip" aria-label="切换照片">
+                  <li v-for="(photo, index) in photos" :key="photo.photoId">
+                    <button type="button" :aria-label="`打开照片 ${index + 1}`"
+                      :aria-current="photo.photoId === activePhoto.photoId ? 'true' : undefined" @click="openPhoto(photo)">
+                      <PhotoThumbnail :event-id="event.id" :photo="photo" :token="token" alt="" variant="strip" />
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </template>
             <template #default="{ photo }">
-              <PhotoPreference :key="`preference-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token" @refresh="refreshPhotos" />
-              <PhotoConsent :key="`consent-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto" />
+              <div class="viewer-actions">
+                <PhotoPreference :key="`preference-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto" />
+                <PhotoConsent :key="`consent-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto" />
+              </div>
             </template>
           </PhotoVersions>
         </section>
         <template v-else>
+          <section class="album-cover" aria-labelledby="album-heading">
+            <div class="cover-media">
+              <PhotoThumbnail v-if="photos[0]" :event-id="event.id" :photo="photos[0]" :token="token" alt="" variant="cover" />
+              <h2 id="album-heading" ref="albumHeading" tabindex="-1">{{ event.name }}</h2>
+            </div>
+            <div class="cover-content">
+              <p v-if="!photos.length">这个活动还没有照片。</p>
+              <template v-else>
+                <p class="muted">相册 · {{ photos.length }} 张</p>
+                <ul class="filmstrip" aria-label="相册照片">
+                  <li v-for="(photo, index) in photos" :key="photo.photoId">
+                    <button type="button" :aria-label="`打开照片 ${index + 1}`" @click="openPhoto(photo)">
+                      <PhotoThumbnail :event-id="event.id" :photo="photo" :token="token" alt="" variant="strip" />
+                    </button>
+                  </li>
+                </ul>
+                <button class="button primary start-viewing" type="button" @click="startViewing">开始选片</button>
+              </template>
+            </div>
+          </section>
+        </template>
+      </template>
+      <div v-show="!activePhoto" class="album-tools">
+        <SelectionTarget :key="'target-' + event.id" :event="event" :editor="editorFor(event)" />
+        <PhotoRecommendation v-if="event.memberRole === 'ORGANIZER'" :key="'recommendation-' + event.id"
+          :event="event" :token="token" :photos="photos" />
+        <PhotoUploadForm :key="event.id" :event-id="event.id" :token="token"
+          :refresh-photos="refreshPhotos" @uploaded="refreshPhotos" />
+        <template v-if="!photosLoading && !photosError && !activePhoto">
           <EventShareProgress v-if="event.memberRole === 'ORGANIZER'" v-model:purpose="progressPurpose" :key="event.id"
             :event-id="event.id" :photos="photos" :token="token" @refresh="refreshPhotos"
             @selections-changed="selectionsRevision++" />
           <ConfirmedSelections :event-id="event.id" :token="token" :photos="photos" :revision="selectionsRevision"
             :organizer="event.memberRole === 'ORGANIZER'" />
-          <p v-if="!photos.length">这个活动还没有照片。</p>
-          <ul v-else class="photo-grid">
-            <li v-for="(photo, index) in photos" :key="photo.photoVersionId">
-              <PhotoThumbnail :event-id="event.id" :photo="photo" :token="token" :alt="`照片 ${index + 1} 缩略图`" />
-              <button class="button secondary" type="button" @click="openPhoto(photo)">打开照片 {{ index + 1 }}</button>
-            </li>
-          </ul>
         </template>
-      </template>
+      </div>
     </section>
   </section>
 </template>
@@ -282,6 +348,8 @@ watch([token, event], (_, __, cleanup) => {
 .album-page h2 { margin-bottom: 16px; font-size: 1.375rem; }
 .album-page label { display: block; font-weight: 650; }
 .album-connection { display: grid; gap: 8px; }
+.album-picker { display: grid; gap: 8px; }
+.album-picker select { justify-self: start; }
 .album-connection p { margin: 6px 0 10px; font-size: .875rem; }
 .album-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .album-actions input { flex: 1 1 16rem; min-width: 0; }
@@ -300,23 +368,93 @@ watch([token, event], (_, __, cleanup) => {
 
 .album-page :deep(.secondary) { color: var(--accent); background: #e8eddc; }
 .album-page :deep(.secondary:hover) { background: #dce6ce; }
-.photo-detail { display: grid; gap: 12px; max-width: 520px; }
-.photo-detail > button { justify-self: start; }
-.photo-detail h3 { scroll-margin-block: 16px; }
-.photo-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.event-album, .album-tools { display: grid; min-width: 0; gap: 16px; }
+.album-page.is-viewing { max-width: 760px; padding: 0; }
+.is-viewing > :not(.event-album) { display: none; }
+.album-cover,
+.photo-detail {
+  --viewer-surface: #1c222a;
+  --viewer-control: #2a323c;
+  --line: #404a55;
+  --muted: #c1c4cc;
+  --accent: #fae6cb;
+  color: #f8f0e6;
+  background: #12171e;
+  min-width: 0;
+  color-scheme: dark;
 }
 
-.photo-grid li { display: grid; gap: 8px; min-width: 0; }
+.album-cover { border-radius: 12px; overflow: hidden; }
+.cover-media { display: grid; align-items: end; min-height: 82px; }
+.cover-media > * { grid-area: 1 / 1; }
+.cover-media h2 {
+  z-index: 1;
+  padding: 24px 20px 12px;
+  margin: 0;
+  font-size: 1.625rem;
+  background: linear-gradient(transparent, #12171e);
+  pointer-events: none;
+}
+.cover-content { display: grid; gap: 12px; padding: 12px 20px 20px; }
+.cover-content p { font-size: .875rem; }
+.album-cover .start-viewing { min-height: 44px; color: #12171e; background: #fae6cb; }
+.album-cover .start-viewing:hover { background: #fff0df; }
+
+.photo-detail {
+  display: grid;
+  align-content: start;
+  min-height: 100svh;
+  padding: 0 16px 20px;
+}
+.viewer-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.viewer-back { min-width: 44px; min-height: 44px; padding: 0; color: inherit; background: transparent; font-size: 1.75rem; }
+.viewer-back:hover { background: var(--viewer-control); }
+.viewer-event-name { font-weight: 650; }
+.viewer-counter { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.viewer-navigation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.viewer-navigation h2 { font-size: 1rem; margin: 0; }
+.filmstrip {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 4px;
+  overflow-x: auto;
+  list-style: none;
+}
+.filmstrip li { flex: 0 0 64px; }
+.filmstrip button {
+  display: block;
+  width: 100%;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--viewer-surface);
+  cursor: pointer;
+}
+.filmstrip button:focus-visible { outline-offset: 1px; }
+.filmstrip button[aria-current] { border-color: #a9c3ff; }
+.viewer-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.viewer-actions :deep(:is(.preference, .consent)) { display: contents; }
+.viewer-actions :deep(.preference > button) { grid-area: 1 / 1; }
+.viewer-actions :deep(.consent > button) { grid-area: 1 / 2; }
+.viewer-actions :deep(.preference > p) { grid-area: 2 / 1 / auto / -1; }
+.viewer-actions :deep(:is(.preference-panel, .consent-panel)) { grid-column: 1 / -1; }
+.photo-detail:has(.consent.action-panel-open) { --viewer-preview-height: clamp(136px, 25svh, 260px); }
+.photo-detail :deep(.button.secondary),
+.photo-detail :deep(select) { background: var(--viewer-control); color: inherit; }
+.photo-detail :deep(.button.secondary:hover) { background: #35404c; }
+.photo-detail :deep(.button.primary) { background: #fae6cb; color: #12171e; }
+.photo-detail :deep(.button.primary:hover) { background: #fff0df; }
 
 @media (max-width: 420px) {
   .album-page { padding-block: 24px 36px; }
-  .album-page :deep(select) { width: 100%; }
-  .photo-grid .button { min-height: 44px; padding-inline: 10px; }
+  .album-page:not(.is-viewing) { gap: 16px; }
+  .album-page:not(.is-viewing) :deep(select) { width: 100%; }
 }
 </style>

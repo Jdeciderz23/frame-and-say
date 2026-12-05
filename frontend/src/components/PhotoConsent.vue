@@ -20,6 +20,10 @@ const saved = ref(false)
 const error = ref('')
 const selected = ref<Decision | null>(null)
 const labels: Record<ConsentStatus, string> = { PENDING: '待确认', ALLOW: '已同意', DENY: '已拒绝' }
+const audiences: Record<Purpose, string> = {
+  INTERNAL_SHARE: '照片可分享给本活动成员。',
+  PUBLIC_POST: '照片可能在公开渠道被任何人看到。',
+}
 
 const saveController = new AbortController()
 onUnmounted(() => saveController.abort())
@@ -106,7 +110,7 @@ async function submit(event: SubmitEvent) {
 </script>
 
 <template>
-  <section class="consent" aria-labelledby="consent-trigger" @keydown.esc="closePanel">
+  <section class="consent" :class="{ 'action-panel-open': open }" aria-labelledby="consent-trigger" @keydown.esc="open && closePanel()">
     <button id="consent-trigger" ref="trigger" class="button secondary" type="button" :aria-expanded="open"
       aria-controls="consent-panel" :disabled="saving" @click="open ? closePanel() : open = true">
       {{ open ? '关闭分享决定' : '分享决定' }}
@@ -116,6 +120,7 @@ async function submit(event: SubmitEvent) {
       <select id="consent-purpose" ref="purposeSelect" v-model="purpose" :disabled="saving || Boolean(conflict)">
         <option v-for="option in purposes" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
+      <p class="muted">{{ audiences[purpose] }}</p>
       <p v-if="loading" role="status">正在读取授权…</p>
       <p v-if="error" class="error-message" role="alert">{{ error }}</p>
       <button v-if="conflict" ref="refreshButton" class="button primary" type="button" @click="refreshAfterConflict">刷新照片和名单状态</button>
@@ -143,9 +148,9 @@ async function submit(event: SubmitEvent) {
 </template>
 
 <style scoped>
-.consent { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
-.consent-panel { display: grid; gap: 8px; }
-.consent > button, .consent-panel > button { justify-self: start; }
+.consent { display: grid; gap: 8px; align-content: start; }
+.consent-panel { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--viewer-surface); }
+.consent-panel > button { justify-self: start; }
 .consent form { display: grid; gap: 10px; justify-items: start; }
 .consent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .consent fieldset { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0; margin: 0; border: 0; }

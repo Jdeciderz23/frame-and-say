@@ -22,9 +22,14 @@ const refreshNeeded = ref(false)
 let pending: AbortController | undefined
 
 watch([() => props.eventId, () => props.photo.photoId, () => props.token, retry],
-  async ([eventId, photoId, token], _, cleanup) => {
+  async ([eventId, photoId, token], [previousEvent, previousPhoto, previousToken], cleanup) => {
     const controller = new AbortController()
     cleanup(() => { controller.abort(); pending?.abort() })
+    if (eventId !== previousEvent || photoId !== previousPhoto || token !== previousToken) {
+      saved.value = ''
+      saveError.value = ''
+      refreshNeeded.value = false
+    }
     history.value = undefined
     historyError.value = ''
     loading.value = true
@@ -104,20 +109,24 @@ async function submit() {
       <p class="error-message" role="alert">{{ historyError }}</p>
       <button class="button secondary" type="button" @click="retry++">重试版本列表</button>
     </div>
+    <PhotoThumbnail v-if="selected || !selectedVersionId" :event-id="eventId" :photo="selected?.photo ?? photo" :token="token"
+      :alt="selected ? `${alt}，版本 ${selected.versionNumber}` : alt" variant="preview" />
+    <p v-if="history && selectedVersionId && !selected" role="status">该照片没有链接中指定的版本。</p>
+    <slot name="navigation" />
+    <slot v-if="selected && selected === latest && !refreshNeeded" :photo="selected.photo" />
     <template v-if="latest">
-      <label for="photo-version">照片版本</label>
-      <select id="photo-version" :value="selected?.photo.photoVersionId ?? ''" :disabled="saving"
-        @change="emit('selectVersion', ($event.target as HTMLSelectElement).value)">
-        <option v-if="!selected" value="" disabled>链接中的版本不可用</option>
-        <option v-for="item in history?.versions" :key="item.photo.photoVersionId" :value="item.photo.photoVersionId">
-          版本 {{ item.versionNumber }}{{ item === latest ? '（当前）' : '' }}
-        </option>
-      </select>
+      <div class="version-control">
+        <label for="photo-version">照片版本</label>
+        <select id="photo-version" :value="selected?.photo.photoVersionId ?? ''" :disabled="saving"
+          @change="emit('selectVersion', ($event.target as HTMLSelectElement).value)">
+          <option v-if="!selected" value="" disabled>链接中的版本不可用</option>
+          <option v-for="item in history?.versions" :key="item.photo.photoVersionId" :value="item.photo.photoVersionId">
+            版本 {{ item.versionNumber }}{{ item === latest ? '（当前）' : '' }}
+          </option>
+        </select>
+      </div>
       <p v-if="selected === latest && !latest.photo.rosterConfirmed" class="muted">当前版本的出镜名单尚未确认。</p>
     </template>
-    <p v-if="history && selectedVersionId && !selected" role="status">该照片没有链接中指定的版本。</p>
-    <PhotoThumbnail v-if="selected || !selectedVersionId" :event-id="eventId" :photo="selected?.photo ?? photo" :token="token"
-      :alt="selected ? `版本 ${selected.versionNumber} 缩略图` : alt" />
 
     <form v-if="history?.canCreateVersion && latest && selected === latest && !refreshNeeded" class="save-version" @submit.prevent="submit">
       <label for="version-file">修改后的照片</label>
@@ -132,12 +141,12 @@ async function submit() {
     <p v-if="saveError" class="error-message" role="alert">{{ saveError }}</p>
     <button v-if="refreshNeeded && !loading && !historyError" class="button secondary" type="button"
       @click="retry++">刷新版本列表</button>
-    <slot v-if="selected && selected === latest && !refreshNeeded" :photo="selected.photo" />
   </div>
 </template>
 
 <style scoped>
 .versions { display: grid; gap: 8px; min-width: 0; }
+.version-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .versions label { font-weight: 650; }
 .versions select { min-height: 44px; max-width: 100%; font: inherit; color: inherit; }
 .versions .error-message { margin: 0; }
@@ -148,7 +157,7 @@ async function submit() {
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fcfcf9;
+  background: var(--viewer-surface, #fcfcf9);
 }
 .save-version input { max-width: 100%; min-width: 0; font: inherit; }
 .save-version input::file-selector-button { min-height: 44px; }

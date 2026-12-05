@@ -35,7 +35,7 @@ V4 评分总和最高（3），但被拒后仍被硬约束排除；V3 待确认�
 
 | 需求 | 用例 | 模型元素（本图消息/生命线） | 代码 |
 |---|---|---|---|
-| US-08 | UC-15 | 发起推荐（发起人 → 应用用例） | 选片接口草案 `POST /api/events/{eventId}/selections`（OpenAPI `planned`） |
+| US-08 | UC-15 | 发起推荐（发起人 → 应用用例） | [选片接口](../docs/api/openapi.yaml) `POST /api/events/{eventId}/selections` |
 | | | 逐候选核对发起人和当前版本，按当前名单修订、出镜者和请求用途读取决定 | [`ConsentService.evaluateForRecommendation`](../backend/src/main/java/com/groupphoto/consensus/authorization/ConsentService.java) |
 | | | 按名单确认状态和所读决定汇总候选资格（`evaluate`） | [`Publications.evaluate`](../backend/src/main/java/com/groupphoto/consensus/authorization/Publications.java) |
 | | | 结构校验（`requireValid`） | [`SelectionInputValidator`](../backend/src/main/java/com/groupphoto/consensus/recommendation/SelectionInputValidator.java) |
