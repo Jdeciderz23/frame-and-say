@@ -20,6 +20,21 @@ node --env-file=.env scripts/seed-dark-photo-viewer.mjs .cache/dark-viewer-74.js
 
 合照 V1 的评分与授权在 V2 保存前写入。保存 V2 时先核对名单仍未确认，然后单独确认 V2 的出镜名单，并断言它没有继承 V1 的评分与两个用途的授权。脚本还用匿名身份和未加入活动的 `participant` 核对缩略图分别返回 `401` 与 `403`。打开主活动后，始终用 `participant` 的令牌测试评价与分享决定。
 
+<a id="mobile-cover-width-75"></a>
+
+## 12 月 5 日组长独立走查
+
+在 macOS 的 Chrome 158 上模拟 375×667、DPR 2，使用 H2 和上面的双照片夹具。被测页面为 [PR #93 的 `59c1357`](https://github.com/Jdeciderz23/frame-and-say/commit/59c13577efb2efd3bfa83b5650533ac2855a080b)。下表记录该提交及叠加上传表单样式修正后的实测。
+
+| 步骤 | 观察结果 |
+|---|---|
+| 1. 用出镜成员身份打开活动封面，滚到「选择照片」。 | 原提交下视口宽 375 px，文档宽 412 px。上传控件撑宽网格，上传框和选片目标卡的右边缘超出屏幕。修正后文档宽度回到 375 px，选中文件后上传按钮可用。发起人分别在 375 和 390 px 复测，两次文档宽度均等于视口宽度。[修正前](assets/mobile-upload-before-75.png) · [修正后](assets/mobile-upload-after-75.png) |
+| 2. 用 Enter 从封面开始选片，在合照与风景间切换，再选择合照 V1。 | 当前缩略图标记随照片切换。合照 V2 刷新后仍为 0 分、群内允许、公开拒绝。风景仍未评分、两项待确认。合照 V1 刷新、返回封面再进入后仍定位 V1。 |
+| 3. 在已拒绝的公开用途中改选同意，分别取消、关闭及按 Esc。 | 三次退出均回焦「分享决定」，额外授权 PUT 为 0 次。重新打开均为已拒绝，临时勾选已清除。[公开决定与评分](assets/mobile-consent-check-75.png) |
+| 4. 令合照缩略图请求返回 503，再恢复请求并点重试。在授权面板打开后由发起人更新名单。 | 图片可重新解码。用旧名单提交返回 409，刷新后显示待确认并清除旧选择。 |
+
+复查封面宽度时，在控制台比较 `document.documentElement.clientWidth` 与 `document.documentElement.scrollWidth`。观片时 320×214 的合照按 343 CSS px 宽等比显示。本轮使用浏览器模拟，实体手机上的细节辨认和加载表现由 [#74](https://github.com/Jdeciderz23/frame-and-say/issues/74) 继续验证。
+
 ## 手机复测步骤
 
 将浏览器设为 375×667 CSS 像素，DPR 2。合照和风景在相册里的编号可能因 ID 排序变化，按照片内容或夹具输出的 ID 识别。
