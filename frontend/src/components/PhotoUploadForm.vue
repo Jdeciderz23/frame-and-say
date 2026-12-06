@@ -68,6 +68,7 @@ async function resolveCheck(chooseAgain: boolean) {
 <style scoped>
 .photo-upload {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-bottom: 16px;
   padding: 16px;
