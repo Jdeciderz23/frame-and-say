@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { albumError, type AlbumEvent, type AlbumPhoto } from '../api/album'
 import { purposes, type Purpose } from '../api/consent'
-import { recommendPhotos, type Recommendation } from '../api/recommendation'
+import { readRecommendation, recommendPhotos, type Recommendation } from '../api/recommendation'
 
-const props = defineProps<{ event: AlbumEvent; token: string; photos: AlbumPhoto[] }>()
+const props = defineProps<{ event: AlbumEvent; token: string; photos: AlbumPhoto[]; readonly?: boolean }>()
 const count = ref<number | ''>(props.event.desiredPhotoCount ?? '')
 const purpose = ref<Purpose>('INTERNAL_SHARE')
 const result = ref<Recommendation>()
 const error = ref('')
 const loading = ref(false)
 const controller = new AbortController()
-onUnmounted(() => controller.abort())
+let loadController: AbortController | undefined
+onUnmounted(() => {
+  controller.abort()
+  loadController?.abort()
+})
 
 watch(() => props.event.desiredPhotoCount, (next, previous) => {
   if (count.value === (previous ?? '')) count.value = next ?? ''
@@ -50,12 +54,40 @@ async function calculate() {
     loading.value = false
   }
 }
+
+async function load() {
+  if (!props.readonly) return
+  loadController?.abort()
+  const request = new AbortController()
+  loadController = request
+  loading.value = true
+  error.value = ''
+  result.value = undefined
+  try {
+    result.value = await readRecommendation(props.event.id, props.token, purpose.value, request.signal)
+  } catch (cause) {
+    if (!request.signal.aborted) error.value = albumError(cause)
+  } finally {
+    if (!request.signal.aborted) loading.value = false
+  }
+}
+
+onMounted(load)
+watch(purpose, () => {
+  if (props.readonly) void load()
+})
 </script>
 
 <template>
   <section class="recommendation" aria-labelledby="recommendation-heading">
-    <h3 id="recommendation-heading">推荐选片</h3>
-    <form novalidate @submit.prevent="calculate">
+    <h3 id="recommendation-heading">{{ readonly ? '入选理由' : '推荐选片' }}</h3>
+    <div v-if="readonly">
+      <label for="recommendation-purpose">分享用途</label>
+      <select id="recommendation-purpose" v-model="purpose" :disabled="loading">
+        <option v-for="option in purposes" :key="option.value" :value="option.value">{{ option.label }}</option>
+      </select>
+    </div>
+    <form v-else novalidate @submit.prevent="calculate">
       <div>
         <label for="recommendation-purpose">分享用途</label>
         <select id="recommendation-purpose" v-model="purpose" :disabled="loading">
@@ -72,6 +104,7 @@ async function calculate() {
       </button>
     </form>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p>
+    <p v-if="loading" role="status">{{ readonly ? '正在读取推荐理由…' : '正在计算…' }}</p>
     <template v-if="result">
       <p role="status">{{ purposeLabel(result.purpose) }} · 目标 {{ result.requestedCount }} 张 · 选 {{ selected.length }} 张 · {{ result.complete ? '完整' : '数量不足' }}</p>
       <ul v-if="result.reasons.length" class="recommendation-reasons">
@@ -102,6 +135,15 @@ async function calculate() {
 .recommendation { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
 .recommendation form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
 .recommendation label { display: block; margin-bottom: 4px; }
+.recommendation select {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: inherit;
+  background: #fcfcf9;
+  font: inherit;
+}
 .recommendation input {
   width: 7em;
   min-height: 44px;

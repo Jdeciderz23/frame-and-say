@@ -992,6 +992,34 @@ paths:
   /api/events/{eventId}/selections:
     parameters:
       - $ref: '#/components/parameters/EventId'
+    get:
+      operationId: readSelectionSummary
+      summary: 活动成员只读查看既有推荐理由
+      description: >-
+        普通成员用活动已保存的选片目标读取当前用途的推荐汇总：入选版本、完整度、
+        汇总原因和成员效用。结果只给数量口径，不披露个人授权决定；成员不能生成或重算。
+      x-implementation-status: implemented
+      x-task-id: W3-18
+      parameters:
+        - name: purpose
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Purpose'
+          description: 查看哪个用途的推荐，缺省为 INTERNAL_SHARE
+      responses:
+        '200':
+          description: 按已保存目标计算的推荐汇总
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Selection'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: 活动尚未保存选片目标，没有可解释的提案
     post:
       operationId: selectPhotos
       summary: 发起人申请选片并返回结构化解释

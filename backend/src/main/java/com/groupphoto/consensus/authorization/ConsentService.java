@@ -87,7 +87,7 @@ public class ConsentService {
     }
 
     public List<RecommendationEligibility> recommendationEligibility(String eventId, String actorId, Purpose purpose) {
-        membership.requireOrganizer(eventId, actorId);
+        membership.requireMember(eventId, actorId);
         return currentEligibility(eventId, purpose);
     }
 

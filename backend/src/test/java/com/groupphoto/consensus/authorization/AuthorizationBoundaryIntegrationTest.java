@@ -228,6 +228,41 @@ class AuthorizationBoundaryIntegrationTest {
     }
 
     @Test
+    void ordinaryMemberReadsTheSameRecommendationSummaryReadOnly() throws Exception {
+        Photo second = upload(shared.eventId(), ORGANIZER);
+        roster(second, ORGANIZER, 0, "participant").andExpect(status().isOk());
+        decide(shared, PARTICIPANT, 1, Purpose.INTERNAL_SHARE, "ALLOW").andExpect(status().isNoContent());
+        decide(second, PARTICIPANT, 1, Purpose.INTERNAL_SHARE, "ALLOW").andExpect(status().isNoContent());
+        score(shared, ORGANIZER, 1);
+        score(shared, PARTICIPANT, 0);
+        score(second, ORGANIZER, 0);
+        score(second, PARTICIPANT, 1);
+
+        // 尚未保存选片目标时，成员没有可解释的提案。
+        readSelection(PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isConflict());
+
+        setTarget(ORGANIZER, 2).andExpect(status().isNoContent());
+
+        var memberView = body(readSelection(PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.purpose").value("INTERNAL_SHARE"))
+                .andExpect(jsonPath("$.requestedCount").value(2))
+                .andExpect(jsonPath("$.complete").value(true))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(2))
+                .andExpect(jsonPath("$.metrics.minimumMemberUtility").value(1.0))
+                .andExpect(jsonPath("$.metrics.totalMemberUtility").value(2.0))
+                .andExpect(jsonPath("$.reasons.length()").value(0)));
+
+        // 成员读到的选片与发起人按同一目标生成的一致，且不含任何成员身份。
+        var organizerView = body(recommend(ORGANIZER, 2, Purpose.INTERNAL_SHARE).andExpect(status().isOk()));
+        assertThat(memberView.path("selectedPhotoVersionIds"))
+                .isEqualTo(organizerView.path("selectedPhotoVersionIds"));
+        assertThat(memberView.toString()).doesNotContain("participant", "organizer");
+
+        // 成员只能读，不能生成或重算。
+        recommend(PARTICIPANT, 2, Purpose.INTERNAL_SHARE).andExpect(status().isForbidden());
+    }
+
+    @Test
     void aRemovedSubjectCannotReuseOldOrCurrentRevisionPermission() throws Exception {
         decide(shared, PARTICIPANT, 1, Purpose.PUBLIC_POST, "ALLOW").andExpect(status().isNoContent());
         roster(shared, ORGANIZER, 1, "organizer").andExpect(status().isOk());
@@ -347,6 +382,17 @@ class AuthorizationBoundaryIntegrationTest {
         var request = json.createObjectNode().put("count", count).put("purpose", purpose.name());
         return mvc.perform(post("/api/events/{event}/selections", shared.eventId())
                 .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON).content(request.toString()));
+    }
+
+    private ResultActions readSelection(String token, Purpose purpose) throws Exception {
+        return mvc.perform(get("/api/events/{event}/selections", shared.eventId())
+                .param("purpose", purpose.name()).header(HttpHeaders.AUTHORIZATION, token));
+    }
+
+    private ResultActions setTarget(String token, int count) throws Exception {
+        return mvc.perform(put("/api/events/{event}/selection-target", shared.eventId())
+                .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"desiredPhotoCount\":" + count + "}"));
     }
 
     private void eligible(Photo photo, Purpose purpose, Reason reason) {

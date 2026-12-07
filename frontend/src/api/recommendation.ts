@@ -27,3 +27,9 @@ export async function recommendPhotos(eventId: string, token: string, count: num
   })
   return response.json()
 }
+
+export async function readRecommendation(eventId: string, token: string, purpose: Purpose,
+  signal: AbortSignal): Promise<Recommendation> {
+  const query = new URLSearchParams({ purpose })
+  return (await albumRequest(`${eventPath(eventId)}/selections?${query}`, token, { signal })).json()
+}
