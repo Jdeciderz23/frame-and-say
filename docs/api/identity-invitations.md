@@ -4,11 +4,37 @@
 
 ## 建议采用的登录路径
 
-建议由 Spring Security 的 OAuth2 Login 对接标准 OpenID Connect 提供方：浏览器从后端发起授权，后端处理回调并校验身份，再映射为项目内部用户 ID。提供方及是否需要自建测试服务尚待选型；授权码流程、PKCE 配置、回调地址、state/nonce 与账号绑定应一起验收。
+建议由 Spring Security 的 OAuth2 Login 对接标准 OpenID Connect 提供方：浏览器从后端发起授权，后端处理回调并校验身份，再映射为项目内部用户 ID。本地联调用下文的 Keycloak。部署环境的提供方由 D-06 跟踪。授权码流程、PKCE 配置、回调地址、state/nonce 与账号绑定应一起验收。
 
 浏览器端建议使用同源的服务端会话，Cookie 设置 HttpOnly、Secure 和合适的 SameSite。采用 Cookie 后，需要为写请求启用 CSRF 防护并实现注销与会话过期，不能直接沿用当前仅接受显式 Bearer 头时的无状态、关闭 CSRF 配置。外部提供方的令牌保存在服务端，前端无需保存长期访问凭据。
 
-具体集成方式需在提供方验证成功后定稿；当前 PR 保持已有 Bearer API 的行为。
+主线现有的 Bearer 身份边界已有集成测试。正式登录接入和应用会话验收由 #21 跟踪。
+
+## #21 本地测试应用
+
+组长为本地联调准备了 Keycloak 26.8.2 的独立 realm 和两个合成账号。测试应用 `frame-web` 使用授权码、PKCE S256 和服务端客户端密钥。后端注册名约定为 `frame`。协作方可按下面的值复现提供方，应用回调处理、内部账号映射和退出由 #21 接入。[测试 realm](../../scripts/fixtures/oidc/frame-test-realm.json) · [Keycloak 启动说明](https://www.keycloak.org/getting-started/getting-started-zip)
+
+| 测试条件 | 本地约定 |
+|---|---|
+| 提供方 | issuer 为 `http://127.0.0.1:8180/realms/frame-test`，发现文档在该地址下的 `/.well-known/openid-configuration`。 |
+| 测试应用注册 | realm 导入时注册 `frame-web`。允许的回调为 `http://127.0.0.1:8080/login/oauth2/code/frame`，由后端处理。项目侧登录入口约定为 `/oauth2/authorization/frame`。 |
+| 账号与密钥 | 合成账号 `fixture-a`、`fixture-b` 各有独立密码。密码和客户端密钥从本地环境注入，后端与提供方使用同一客户端密钥。 |
+| 应用会话 | 组长建议本机按闲置 15 分钟验收，专测到期时可缩短到 2 分钟，由身份负责人在 #21 确认。以应用服务端会话到期后访问受保护接口返回 401 为准。 |
+
+在安装 JDK 25 的机器上解压一份新 Keycloak。以下命令在项目根目录运行，先将 `KC_DIR` 指向该解压目录。保留本次生成的环境变量供应用联调，已有同名 realm 会被启动导入跳过。
+
+```sh
+export FRAME_OIDC_CLIENT_SECRET="$(openssl rand -hex 32)"
+export FRAME_OIDC_PASSWORD_A="$(openssl rand -hex 20)"
+export FRAME_OIDC_PASSWORD_B="$(openssl rand -hex 20)"
+mkdir -p "$KC_DIR/data/import"
+cp scripts/fixtures/oidc/frame-test-realm.json "$KC_DIR/data/import/"
+"$KC_DIR/bin/kc.sh" start-dev --import-realm --http-host=127.0.0.1 --http-port=8180 --hostname=http://127.0.0.1:8180
+```
+
+应用接通后，从有权访问的活动链接发起登录。用 A 首次、A 再次、B 首次三次登录比对内部账号，并核对 A 返回原活动、B 仅能访问自己加入的活动。分别在主动退出和闲置到期后，拿原会话重新读取受保护接口，预期均为 401。提供方级别可先独立核对签发者、签名、回调与两账号的 subject。项目端另记录活动返回、内部映射和会话实测。[身份任务 #21](https://github.com/Jdeciderz23/frame-and-say/issues/21) · [发现文档与端点](https://www.keycloak.org/securing-apps/oidc-layers)
+
+12 月 9 日在独立本机实例导入上述 realm，Chrome 对 A、A、B 分别完成了一次授权码登录。在临时接收回调后，用 S256 校验值换取令牌，逐次核对签名、issuer、audience、nonce 和 UserInfo 的 subject。A 两次取得相同 subject，B 取得另一个 subject。本次回调由测试接收器处理，项目内部账号映射、活动返回、退出和闲置到期由应用接通后验证。
 
 ## 与现有身份边界衔接
 
