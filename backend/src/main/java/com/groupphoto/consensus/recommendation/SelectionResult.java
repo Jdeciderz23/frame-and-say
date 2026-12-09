@@ -19,7 +19,14 @@ public record SelectionResult(
         int requestedCount,
         boolean complete,
         List<ReasonCount> reasons,
-        Metrics metrics) {
+        Metrics metrics,
+        boolean stale) {
+
+    /** 发起人刚生成的结果；生成时不存在“已失效”，故 {@code stale} 固定为 {@code false}。 */
+    public SelectionResult(Purpose purpose, List<String> selectedPhotoVersionIds, int requestedCount,
+                           boolean complete, List<ReasonCount> reasons, Metrics metrics) {
+        this(purpose, selectedPhotoVersionIds, requestedCount, complete, reasons, metrics, false);
+    }
 
     public SelectionResult {
         Objects.requireNonNull(purpose, "purpose");

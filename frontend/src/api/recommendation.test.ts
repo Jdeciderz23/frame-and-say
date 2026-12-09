@@ -10,6 +10,7 @@ const summary: Recommendation = {
   complete: true,
   reasons: [],
   metrics: { eligiblePhotoCount: 2, minimumMemberUtility: 1, totalMemberUtility: 2 },
+  stale: false,
 }
 
 afterEach(() => vi.unstubAllGlobals())

@@ -228,7 +228,7 @@ class AuthorizationBoundaryIntegrationTest {
     }
 
     @Test
-    void ordinaryMemberReadsTheSameRecommendationSummaryReadOnly() throws Exception {
+    void ordinaryMemberReadsOnlyTheOrganizersGeneratedRecommendation() throws Exception {
         Photo second = upload(shared.eventId(), ORGANIZER);
         roster(second, ORGANIZER, 0, "participant").andExpect(status().isOk());
         decide(shared, PARTICIPANT, 1, Purpose.INTERNAL_SHARE, "ALLOW").andExpect(status().isNoContent());
@@ -238,11 +238,19 @@ class AuthorizationBoundaryIntegrationTest {
         score(second, ORGANIZER, 0);
         score(second, PARTICIPANT, 1);
 
-        // 尚未保存选片目标时，成员没有可解释的提案。
-        readSelection(PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isConflict());
+        // 已保存活动目标后、发起人尚未生成任何推荐时，成员看不到空态结果。
+        setTarget(ORGANIZER, 3).andExpect(status().isNoContent());
+        readSelection(PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isNotFound());
 
-        setTarget(ORGANIZER, 2).andExpect(status().isNoContent());
+        // 发起人按 (+1,0)/(0,+1) 的两张可选照片、目标 2 生成：最低效用 1、总效用 2。
+        recommend(ORGANIZER, 2, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestedCount").value(2))
+                .andExpect(jsonPath("$.complete").value(true))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(2))
+                .andExpect(jsonPath("$.metrics.minimumMemberUtility").value(1.0))
+                .andExpect(jsonPath("$.metrics.totalMemberUtility").value(2.0));
 
+        // 成员读到的与发起人生成的一致，且不含任何成员身份。
         var memberView = body(readSelection(PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
                 .andExpect(jsonPath("$.purpose").value("INTERNAL_SHARE"))
                 .andExpect(jsonPath("$.requestedCount").value(2))
@@ -250,16 +258,32 @@ class AuthorizationBoundaryIntegrationTest {
                 .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(2))
                 .andExpect(jsonPath("$.metrics.minimumMemberUtility").value(1.0))
                 .andExpect(jsonPath("$.metrics.totalMemberUtility").value(2.0))
-                .andExpect(jsonPath("$.reasons.length()").value(0)));
-
-        // 成员读到的选片与发起人按同一目标生成的一致，且不含任何成员身份。
-        var organizerView = body(recommend(ORGANIZER, 2, Purpose.INTERNAL_SHARE).andExpect(status().isOk()));
-        assertThat(memberView.path("selectedPhotoVersionIds"))
-                .isEqualTo(organizerView.path("selectedPhotoVersionIds"));
+                .andExpect(jsonPath("$.reasons.length()").value(0))
+                .andExpect(jsonPath("$.stale").value(false)));
         assertThat(memberView.toString()).doesNotContain("participant", "organizer");
 
+        // 发起人改用临时目标 1（≠活动目标 3）重新生成，成员读到的目标与选片随之更新。
+        recommend(ORGANIZER, 1, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestedCount").value(1))
+                .andExpect(jsonPath("$.complete").value(true))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(1));
+        readSelection(PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestedCount").value(1))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(1))
+                .andExpect(jsonPath("$.stale").value(false));
+
+        // 另一用途尚未生成，两个用途各自独立。
+        readSelection(PARTICIPANT, Purpose.PUBLIC_POST).andExpect(status().isNotFound());
+
         // 成员只能读，不能生成或重算。
-        recommend(PARTICIPANT, 2, Purpose.INTERNAL_SHARE).andExpect(status().isForbidden());
+        recommend(PARTICIPANT, 1, Purpose.INTERNAL_SHARE).andExpect(status().isForbidden());
+
+        // 资格变化（撤回授权）后，成员读到的旧结果标记为失效，但仍可查看发起人生成的内容。
+        decide(shared, PARTICIPANT, 1, Purpose.INTERNAL_SHARE, "DENY").andExpect(status().isNoContent());
+        readSelection(PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.stale").value(true))
+                .andExpect(jsonPath("$.requestedCount").value(1))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(1));
     }
 
     @Test

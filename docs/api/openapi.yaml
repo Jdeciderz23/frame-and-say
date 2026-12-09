@@ -994,10 +994,11 @@ paths:
       - $ref: '#/components/parameters/EventId'
     get:
       operationId: readSelectionSummary
-      summary: 活动成员只读查看既有推荐理由
+      summary: 活动成员只读查看发起人已生成的推荐理由
       description: >-
-        普通成员用活动已保存的选片目标读取当前用途的推荐汇总：入选版本、完整度、
-        汇总原因和成员效用。结果只给数量口径，不披露个人授权决定；成员不能生成或重算。
+        普通成员只读查看发起人最近一次为该用途实际生成的推荐：入选版本、完整度、
+        汇总原因和成员效用。结果按活动与用途查回，成员不能生成或重算；发起人尚未生成时
+        返回 404，生成后授权或名单已变化时结果标记为 stale。
       x-implementation-status: implemented
       x-task-id: W3-18
       parameters:
@@ -1009,7 +1010,7 @@ paths:
           description: 查看哪个用途的推荐，缺省为 INTERNAL_SHARE
       responses:
         '200':
-          description: 按已保存目标计算的推荐汇总
+          description: 发起人已生成、按活动与用途查回的推荐汇总
           content:
             application/json:
               schema:
@@ -1018,8 +1019,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '409':
-          description: 活动尚未保存选片目标，没有可解释的提案
+        '404':
+          description: 发起人尚未为该用途生成推荐，没有可查看的结果
     post:
       operationId: selectPhotos
       summary: 发起人申请选片并返回结构化解释
@@ -1384,6 +1385,9 @@ components:
               type: number
             totalMemberUtility:
               type: number
+        stale:
+          type: boolean
+          description: 生成后授权或名单已变化时为 true，表示结果可能已失效；仅只读接口回填。
     AccountSuspension:
       type: object
       required: [targetUserId, actorUserId, action, result, occurredAt]

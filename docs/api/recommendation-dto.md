@@ -4,7 +4,7 @@
 
 活动发起人通过 [`POST /api/events/{eventId}/selections`](openapi.yaml) 提交 `count` 与 `purpose`，得到当前候选、偏好与授权条件下的 `Selection`。活动相册的「推荐选片」可以从已保存的活动目标取初始值，也可以在表单中为本次计算指定数量。查看结果时可展开入选理由。清单确认和导出仍按各自接口复核。
 
-普通成员通过 [`GET /api/events/{eventId}/selections`](openapi.yaml) 只读查看既有推荐理由：目标固定取活动已保存的 `desiredPhotoCount`，成员只能切换用途，不能生成或重算。返回同一份 `Selection`（入选版本、完整度、汇总原因码与效用），只给数量口径，不披露个人授权决定。活动尚未保存选片目标时返回 `409`。
+普通成员通过 [`GET /api/events/{eventId}/selections`](openapi.yaml) 只读查看发起人最近一次为该用途实际生成的推荐：结果按活动与用途落库查回，成员只能切换用途，不能生成或重算。返回同一份 `Selection`（入选版本、完整度、汇总原因码与效用），只给数量口径，不披露个人授权决定。发起人尚未为该用途生成时返回 `404`；生成后授权或名单已变化时返回 `stale: true`，并保留旧结果供查看。
 
 本文件定义“应用用例交给算法什么”和“算法能返回什么”：先列当前可用的能力，再给出输入/输出契约、待确认的规则与验证方法。推荐流程的顺序图见 [models/recommendation-sequence.md](../../models/recommendation-sequence.md)。
 
@@ -86,7 +86,7 @@
 | `AUTHORIZATION_REQUIRED` | `CONSENT_DENIED` + `CONSENT_PENDING` 的照片数量 |
 | `INSUFFICIENT_CANDIDATES` | `shortfall` |
 
-`SelectionResult` 与 OpenAPI 的 `Selection` 结构一致：`purpose`、`selectedPhotoVersionIds`、`requestedCount`、`complete`、`reasons`、`metrics`。`purpose` 回填本次选片的授权用途（`INTERNAL_SHARE` / `PUBLIC_POST`）：同一套候选与评分在两个用途下选片序列相同，但用途是选片记录的归属，结果必须显式保留，调用方据此区分归属（#12）。JSON 响应始终包含 `metrics` 对象。未计算的效用在 Java 中为 `null`，序列化时省略对应字段。
+`SelectionResult` 与 OpenAPI 的 `Selection` 结构一致：`purpose`、`selectedPhotoVersionIds`、`requestedCount`、`complete`、`reasons`、`metrics`，另含只读接口回填的 `stale`。`purpose` 回填本次选片的授权用途（`INTERNAL_SHARE` / `PUBLIC_POST`）：同一套候选与评分在两个用途下选片序列相同，但用途是选片记录的归属，结果必须显式保留，调用方据此区分归属（#12）。JSON 响应始终包含 `metrics` 对象。未计算的效用在 Java 中为 `null`，序列化时省略对应字段。
 
 ## 模拟数据
 

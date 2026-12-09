@@ -15,6 +15,8 @@ export interface Recommendation {
     minimumMemberUtility?: number
     totalMemberUtility?: number
   }
+  /** 生成后授权或名单已变化时为 true，表示该结果可能已失效，仅由只读接口回填。 */
+  stale?: boolean
 }
 
 export async function recommendPhotos(eventId: string, token: string, count: number, purpose: Purpose,

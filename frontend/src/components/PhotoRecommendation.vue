@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { albumError, type AlbumEvent, type AlbumPhoto } from '../api/album'
+import { albumError, AlbumRequestError, type AlbumEvent, type AlbumPhoto } from '../api/album'
 import { purposes, type Purpose } from '../api/consent'
 import { readRecommendation, recommendPhotos, type Recommendation } from '../api/recommendation'
 
@@ -9,6 +9,7 @@ const count = ref<number | ''>(props.event.desiredPhotoCount ?? '')
 const purpose = ref<Purpose>('INTERNAL_SHARE')
 const result = ref<Recommendation>()
 const error = ref('')
+const notGenerated = ref(false)
 const loading = ref(false)
 const controller = new AbortController()
 let loadController: AbortController | undefined
@@ -62,11 +63,17 @@ async function load() {
   loadController = request
   loading.value = true
   error.value = ''
+  notGenerated.value = false
   result.value = undefined
   try {
     result.value = await readRecommendation(props.event.id, props.token, purpose.value, request.signal)
   } catch (cause) {
-    if (!request.signal.aborted) error.value = albumError(cause)
+    if (request.signal.aborted) return
+    if (cause instanceof AlbumRequestError && cause.status === 404) {
+      notGenerated.value = true
+    } else {
+      error.value = albumError(cause)
+    }
   } finally {
     if (!request.signal.aborted) loading.value = false
   }
@@ -103,10 +110,14 @@ watch(purpose, () => {
         {{ loading ? '正在计算…' : result ? '重新计算' : '生成推荐' }}
       </button>
     </form>
+    <p v-if="notGenerated" class="hint-message" role="status">发起人尚未生成该用途的推荐，请等待发起人生成后查看。</p>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p>
+    <button v-if="readonly && !loading && !result && error" class="button retry" type="button"
+      @click="load">重新读取</button>
     <p v-if="loading" role="status">{{ readonly ? '正在读取推荐理由…' : '正在计算…' }}</p>
     <template v-if="result">
       <p role="status">{{ purposeLabel(result.purpose) }} · 目标 {{ result.requestedCount }} 张 · 选 {{ selected.length }} 张 · {{ result.complete ? '完整' : '数量不足' }}</p>
+      <p v-if="result.stale" class="hint-message" role="status">该推荐对应的授权或名单已变化，内容可能已失效，请等待发起人重新生成。</p>
       <ul v-if="result.reasons.length" class="recommendation-reasons">
         <li v-for="reason in result.reasons" :key="reason.code">{{ reasonLabels[reason.code] }} {{ reason.photoCount }} 张</li>
       </ul>
@@ -156,6 +167,9 @@ watch(purpose, () => {
 }
 .recommendation :is(ul, ol) { margin: 0; padding-inline-start: 1.5rem; }
 .recommendation a { text-decoration: underline; }
+.recommendation .hint-message { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0; }
+.recommendation .retry { align-self: start; color: var(--accent); background: #e8eddc; }
+.recommendation .retry:hover:not(:disabled) { background: #dce6ce; }
 .recommendation summary { width: fit-content; cursor: pointer; font-weight: 650; }
 .recommendation details > p { margin-top: 8px; line-height: 1.6; }
 .recommendation dl { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 0; }
