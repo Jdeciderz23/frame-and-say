@@ -1,0 +1,56 @@
+{
+  "realm": "frame-test",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "clients": [
+    {
+      "clientId": "frame-web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${FRAME_OIDC_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://127.0.0.1:8080/login/oauth2/code/frame"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "fixture-a",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "fixture-a@example.invalid",
+      "firstName": "Fixture",
+      "lastName": "A",
+      "credentials": [
+        {
+          "type": "password",
+          "temporary": false,
+          "value": "${FRAME_OIDC_PASSWORD_A}"
+        }
+      ]
+    },
+    {
+      "username": "fixture-b",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "fixture-b@example.invalid",
+      "firstName": "Fixture",
+      "lastName": "B",
+      "credentials": [
+        {
+          "type": "password",
+          "temporary": false,
+          "value": "${FRAME_OIDC_PASSWORD_B}"
+        }
+      ]
+    }
+  ]
+}
