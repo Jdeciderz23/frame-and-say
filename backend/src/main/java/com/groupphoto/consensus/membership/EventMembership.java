@@ -3,7 +3,7 @@ package com.groupphoto.consensus.membership;
 import java.util.List;
 import java.util.Optional;
 
-import com.groupphoto.consensus.identity.BootstrapActors;
+import com.groupphoto.consensus.identity.AccountDirectory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,11 +17,11 @@ public class EventMembership {
     private static final String ORGANIZER = "ORGANIZER";
     private static final String PARTICIPANT = "PARTICIPANT";
     private final JdbcTemplate jdbc;
-    private final BootstrapActors actors;
+    private final AccountDirectory accounts;
 
-    public EventMembership(JdbcTemplate jdbc, BootstrapActors actors) {
+    public EventMembership(JdbcTemplate jdbc, AccountDirectory accounts) {
         this.jdbc = jdbc;
-        this.actors = actors;
+        this.accounts = accounts;
     }
 
     public boolean isMember(String eventId, String actorId) {
@@ -70,7 +70,7 @@ public class EventMembership {
 
     public void addParticipant(String eventId, String actorId, String targetId) {
         requireOrganizer(eventId, actorId);
-        if (!actors.isProvisioned(targetId)) {
+        if (!accounts.isProvisioned(targetId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found");
         }
         ensureParticipant(eventId, targetId);

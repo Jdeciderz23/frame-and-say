@@ -4,12 +4,57 @@ info:
   version: team-baseline
   description: >-
     已实现的接口用于团队联调。标记为 planned 的选片接口用于设计评审。
-    Bearer 联调用身份由本机配置提供，正式登录和邀请流程单独开发。
+    启用 OIDC 时浏览器使用服务端会话。Bearer 联调用身份仅在允许的开发环境可用。
 servers:
   - url: http://127.0.0.1:8080
 security:
   - bearerAuth: []
+  - browserSession: []
 paths:
+  /api/auth/session:
+    get:
+      operationId: getBrowserSession
+      summary: 查看当前浏览器的应用会话
+      x-implementation-status: implemented
+      security: []
+      responses:
+        '200':
+          description: OIDC 开关、应用账号和当前会话的防跨站请求伪造凭据。未登录时账号和凭据为空。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [oidcEnabled, userId, csrfToken]
+                properties:
+                  oidcEnabled:
+                    type: boolean
+                  userId:
+                    type: string
+                    format: uuid
+                    nullable: true
+                  csrfToken:
+                    type: string
+                    nullable: true
+  /api/auth/logout:
+    post:
+      operationId: logoutBrowserSession
+      summary: 退出当前应用会话
+      x-implementation-status: implemented
+      security:
+        - browserSession: []
+      parameters:
+        - in: header
+          name: X-CSRF-TOKEN
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: 应用会话已注销
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: 请求缺少有效的 CSRF 凭据。
   /api/health:
     get:
       operationId: getHealth
@@ -1079,6 +1124,11 @@ components:
       type: http
       scheme: bearer
       description: 联调令牌由服务端分别配置；仅在 demo/local/test 且 app.bootstrap.enabled=true 时可用，其他环境不接受演示身份。
+    browserSession:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: 浏览器完成 OIDC 登录后取得的同站应用会话。写请求还须提供 /api/auth/session 返回的 X-CSRF-TOKEN。
   parameters:
     EventId:
       name: eventId
@@ -1403,7 +1453,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Unauthenticated:
-      description: 身份缺失或令牌无效
+      description: 身份缺失、凭据无效或应用会话已失效
       content:
         application/problem+json:
           schema:

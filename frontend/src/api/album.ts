@@ -1,3 +1,5 @@
+import { browserCsrfToken, endBrowserSession } from './browserSession'
+
 export const localTokenKey = 'frame-and-say:local-token'
 
 export interface AlbumEvent {
@@ -21,8 +23,9 @@ export interface AlbumPhoto {
 }
 
 export class AlbumRequestError extends Error {
-  constructor(readonly status: number) {
-    super(status === 401 ? '联调令牌无效，请重新连接。'
+  constructor(readonly status: number, usesBrowserSession = false) {
+    const unauthorized = usesBrowserSession ? '登录已失效，请重新登录。' : '联调令牌无效，请重新连接。'
+    super(status === 401 ? unauthorized
       : status === 403 ? '当前身份无法访问此活动或照片。'
       : `请求失败（HTTP ${status}），请重试。`)
   }
@@ -30,9 +33,17 @@ export class AlbumRequestError extends Error {
 
 export async function albumRequest(path: string, token: string, options: RequestInit = {}) {
   const headers = new Headers(options.headers)
-  headers.set('Authorization', `Bearer ${token}`)
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  } else if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes((options.method ?? 'GET').toUpperCase())) {
+    const csrfToken = browserCsrfToken()
+    if (csrfToken) headers.set('X-CSRF-TOKEN', csrfToken)
+  }
   const response = await fetch(path, { ...options, headers, cache: 'no-store', redirect: 'error' })
-  if (!response.ok) throw new AlbumRequestError(response.status)
+  if (!response.ok) {
+    if (!token && response.status === 401) endBrowserSession()
+    throw new AlbumRequestError(response.status, !token)
+  }
   return response
 }
 

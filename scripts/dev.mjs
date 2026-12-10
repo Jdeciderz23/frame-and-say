@@ -41,9 +41,9 @@ const children = [
 ];
 if (!backendOnly) {
   const frontEnv = { ...process.env };
-  // The browser process needs neither storage credentials nor the API's bearer tokens.
+  // The frontend dev server does not need backend credentials.
   for (const key of Object.keys(frontEnv)) {
-    if (/^(APP_BOOTSTRAP_|MYSQL_|MINIO_)/.test(key)) delete frontEnv[key];
+    if (/^(APP_BOOTSTRAP_|FRAME_OIDC_|MYSQL_|MINIO_)/.test(key)) delete frontEnv[key];
   }
   children.push(spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], {
     cwd: resolve(root, 'frontend'), env: frontEnv, stdio: 'inherit',

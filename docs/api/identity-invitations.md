@@ -1,25 +1,25 @@
 # 正式身份与活动邀请
 
-对应 [#11](https://github.com/Jdeciderz23/frame-and-say/issues/11)、[#21](https://github.com/Jdeciderz23/frame-and-say/issues/21) 和 [#25／#26 的活动邀请](../design/invitation-validation.md)。当前接口使用受环境限制的合成身份。正式登录另按 #21 验收。
+对应 [#11](https://github.com/Jdeciderz23/frame-and-say/issues/11)、[#21](https://github.com/Jdeciderz23/frame-and-say/issues/21) 和 [#25／#26 的活动邀请](../design/invitation-validation.md)。项目支持 OIDC 浏览器登录及受环境限制的合成联调身份。
 
-## 建议采用的登录路径
+## 登录和应用会话
 
-建议由 Spring Security 的 OAuth2 Login 对接标准 OpenID Connect 提供方：浏览器从后端发起授权，后端处理回调并校验身份，再映射为项目内部用户 ID。本地联调用下文的 Keycloak。部署环境的提供方由 D-06 跟踪。授权码流程、PKCE 配置、回调地址、state/nonce 与账号绑定应一起验收。
+Spring Security OAuth2 Login 处理 OIDC 授权码、PKCE S256、回调与身份验证。服务端把已验证的 `issuer + subject` 组合摘要映射为唯一的项目内部用户 ID。本地联调使用下文的 Keycloak，部署环境的提供方由 D-06 跟踪。
 
-浏览器端建议使用同源的服务端会话，Cookie 设置 HttpOnly、Secure 和合适的 SameSite。采用 Cookie 后，需要为写请求启用 CSRF 防护并实现注销与会话过期，不能直接沿用当前仅接受显式 Bearer 头时的无状态、关闭 CSRF 配置。外部提供方的令牌保存在服务端，前端无需保存长期访问凭据。
+浏览器通过 HttpOnly、SameSite=Lax 的服务端会话 Cookie 访问应用。HTTPS 部署使用默认的 Secure Cookie。浏览器写请求须携带 `GET /api/auth/session` 返回的 CSRF 凭据。退出销毁应用会话，授权客户端信息随该会话结束。再次发起登录时要求提供方重新验证身份。
 
-主线现有的 Bearer 身份边界已有集成测试。正式登录接入和应用会话验收由 #21 跟踪。
+显式 Bearer 请求继续走独立的无状态联调身份校验。成员、名单、授权及账号暂停继续按同一内部身份判定。[两账号验证](../design/oidc-login-validation.md)
 
 ## #21 本地测试应用
 
-组长为本地联调准备了 Keycloak 26.8.2 的独立 realm 和两个合成账号。测试应用 `frame-web` 使用授权码、PKCE S256 和服务端客户端密钥。后端注册名约定为 `frame`。协作方可按下面的值复现提供方，应用回调处理、内部账号映射和退出由 #21 接入。[测试 realm](../../scripts/fixtures/oidc/frame-test-realm.json) · [Keycloak 启动说明](https://www.keycloak.org/getting-started/getting-started-zip)
+组长为本地联调准备了 Keycloak 26.8.2 的独立 realm 和两个合成账号。测试应用 `frame-web` 使用授权码、PKCE S256 和服务端客户端密钥。后端注册名为 `frame`。[测试 realm](../../scripts/fixtures/oidc/frame-test-realm.json) · [Keycloak 启动说明](https://www.keycloak.org/getting-started/getting-started-zip)
 
 | 测试条件 | 本地约定 |
 |---|---|
 | 提供方 | issuer 为 `http://127.0.0.1:8180/realms/frame-test`，发现文档在该地址下的 `/.well-known/openid-configuration`。 |
 | 测试应用注册 | realm 导入时注册 `frame-web`。允许的回调为 `http://127.0.0.1:8080/login/oauth2/code/frame`，由后端处理。项目侧登录入口约定为 `/oauth2/authorization/frame`。 |
 | 账号与密钥 | 合成账号 `fixture-a`、`fixture-b` 各有独立密码。密码和客户端密钥从本地环境注入，后端与提供方使用同一客户端密钥。 |
-| 应用会话 | 组长建议本机按闲置 15 分钟验收，专测到期时可缩短到 2 分钟，由身份负责人在 #21 确认。以应用服务端会话到期后访问受保护接口返回 401 为准。 |
+| 应用会话 | 本机默认闲置 15 分钟，专测到期可设置 `APP_SESSION_TIMEOUT=2m`。应用会话到期后访问受保护接口返回 401。 |
 
 在安装 JDK 25 的机器上解压一份新 Keycloak。以下命令在项目根目录运行，先将 `KC_DIR` 指向该解压目录。保留本次生成的环境变量供应用联调，已有同名 realm 会被启动导入跳过。
 
@@ -32,17 +32,15 @@ cp scripts/fixtures/oidc/frame-test-realm.json "$KC_DIR/data/import/"
 "$KC_DIR/bin/kc.sh" start-dev --import-realm --http-host=127.0.0.1 --http-port=8180 --hostname=http://127.0.0.1:8180
 ```
 
-应用接通后，从有权访问的活动链接发起登录。用 A 首次、A 再次、B 首次三次登录比对内部账号，并核对 A 返回原活动、B 仅能访问自己加入的活动。分别在主动退出和闲置到期后，拿原会话重新读取受保护接口，预期均为 401。提供方级别可先独立核对签发者、签名、回调与两账号的 subject。项目端另记录活动返回、内部映射和会话实测。[身份任务 #21](https://github.com/Jdeciderz23/frame-and-say/issues/21) · [发现文档与端点](https://www.keycloak.org/securing-apps/oidc-layers)
+应用启动使用同一客户端密钥。设置 `APP_OIDC_ENABLED=true` 并按[联调记录](../design/oidc-login-validation.md)完成应用回跳、内部账号映射、退出和闲置到期。自定义提供方时使用 `FRAME_OIDC_ISSUER`、`FRAME_OIDC_CLIENT_ID`、`FRAME_OIDC_REDIRECT_URI` 和 `FRAME_FRONTEND_ORIGIN` 配置已注册的地址。测试回调、前端和后端均使用同一个浏览器主机名 `127.0.0.1`。
 
-12 月 9 日在独立本机实例导入上述 realm，Chrome 对 A、A、B 分别完成了一次授权码登录。在临时接收回调后，用 S256 校验值换取令牌，逐次核对签名、issuer、audience、nonce 和 UserInfo 的 subject。A 两次取得相同 subject，B 取得另一个 subject。本次回调由测试接收器处理，项目内部账号映射、活动返回、退出和闲置到期由应用接通后验证。
+12 月 9 日的提供方独立验证由临时接收器处理回调，逐次核对了签名、issuer、audience、nonce 和 UserInfo subject。该次验证及夹具见 [PR #97](https://github.com/Jdeciderz23/frame-and-say/pull/97)。
 
 ## 与现有身份边界衔接
 
-1. 增加内部用户记录，以及外部 `issuer + subject` 到内部用户的唯一映射。显示名和邮箱不作为授权主键，也不凭同名或未核实邮箱自动合并账号。
-2. 将 `CurrentActor` 扩展为从已验证的会话身份取得内部用户 ID，业务接口继续不接收“操作者 ID”。
-3. 成员模块查询正式账号目录，替换当前依赖 `BootstrapActors.isProvisioned` 的合成账号检查。角色继续属于活动，登录提供方不能直接指定某活动的发起人身份。
-4. 正式部署移除演示身份认证路径，保留隔离的测试夹具。当前新增的环境开关只用于限制演示能力，不能替代真实凭据管理。
-5. 账号禁用时检查会话与访问状态，管理员的系统职责不自动授予活动照片访问权或代签能力，后续在 #44 验收。
+1. 内部账号按 `issuer + subject` 独立映射，数据库保存唯一组合摘要与内部账号 ID。
+2. `CurrentActor` 从已验证的浏览器会话或联调 Bearer 凭据取得本人身份。成员关系仍限定活动内角色。
+3. 已暂停账号的受保护访问由安全链检查，管理员按成员身份访问活动。[账号处置验收](../design/account-suspension-validation.md)
 
 ## 活动邀请
 
