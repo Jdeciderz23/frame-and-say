@@ -3,7 +3,7 @@ info:
   title: 照有商量 · Frame & Say
   version: team-baseline
   description: >-
-    已实现的接口用于团队联调。标记为 planned 的选片接口用于设计评审。
+    已实现的接口用于团队联调。
     Bearer 联调用身份由本机配置提供，正式登录和邀请流程单独开发。
 servers:
   - url: http://127.0.0.1:8080
@@ -994,11 +994,11 @@ paths:
       - $ref: '#/components/parameters/EventId'
     post:
       operationId: selectPhotos
-      summary: 申请选片并返回结构化解释
+      summary: 发起人申请选片并返回结构化解释
       description: >-
-        草案。应用从服务端读取偏好和当前授权，先排除不合格候选，再运行算法。
-        返回汇总原因和效用，不暴露个人授权决定。
-      x-implementation-status: planned
+        应用从服务端读取活动成员、当前版本、偏好和当前用途中有效的授权，
+        先排除不合格候选，再运行算法并返回汇总原因和效用。结果是本次计算的建议。
+      x-implementation-status: implemented
       x-task-id: W2-04
       requestBody:
         required: true
@@ -1026,8 +1026,6 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /api/admin/accounts/{userId}/suspension:
     parameters:
       - name: userId
