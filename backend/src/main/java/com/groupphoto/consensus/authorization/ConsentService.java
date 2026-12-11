@@ -35,7 +35,8 @@ public class ConsentService {
     record PhotoProgress(String photoId, String photoVersionId, boolean eligible) {}
     private record VersionConsent(String photoId, String photoVersionId, long revision, boolean rosterConfirmed,
                                   Status decision) {}
-    private record CurrentProgress(PhotoProgress progress, long revision) {}
+    public record RecommendationEligibility(String photoId, String photoVersionId, long subjectRevision,
+                                            Eligibility eligibility) {}
 
     MyConsent read(String eventId, String photoId, String versionId, String actorId, Purpose purpose) {
         membership.requireMember(eventId, actorId);
@@ -74,16 +75,23 @@ public class ConsentService {
 
     List<PhotoProgress> progress(String eventId, String actorId, Purpose purpose) {
         membership.requireOrganizer(eventId, actorId);
-        return currentProgress(eventId, purpose).stream().map(CurrentProgress::progress).toList();
+        return currentEligibility(eventId, purpose).stream()
+                .map(row -> new PhotoProgress(row.photoId(), row.photoVersionId(), row.eligibility().eligible()))
+                .toList();
     }
 
     public Map<String, Long> eligibleRevisions(String eventId, String actorId, Purpose purpose) {
         membership.requireMember(eventId, actorId);
-        return currentProgress(eventId, purpose).stream().filter(row -> row.progress().eligible())
-                .collect(Collectors.toMap(row -> row.progress().photoVersionId(), CurrentProgress::revision));
+        return currentEligibility(eventId, purpose).stream().filter(row -> row.eligibility().eligible())
+                .collect(Collectors.toMap(RecommendationEligibility::photoVersionId, RecommendationEligibility::subjectRevision));
     }
 
-    private List<CurrentProgress> currentProgress(String eventId, Purpose purpose) {
+    public List<RecommendationEligibility> recommendationEligibility(String eventId, String actorId, Purpose purpose) {
+        membership.requireMember(eventId, actorId);
+        return currentEligibility(eventId, purpose);
+    }
+
+    private List<RecommendationEligibility> currentEligibility(String eventId, Purpose purpose) {
         var rows = jdbc.sql("""
                 SELECT v.photo_id, v.id AS photo_version_id, v.subject_revision, v.roster_confirmed,
                     CASE WHEN s.user_id IS NOT NULL THEN COALESCE(c.decision, 'PENDING') END AS decision
@@ -110,9 +118,8 @@ public class ConsentService {
                 .values().stream().map(versionRows -> {
                     var version = versionRows.getFirst();
                     var required = versionRows.stream().map(VersionConsent::decision).filter(Objects::nonNull).toList();
-                    boolean eligible = Publications.evaluate(version.rosterConfirmed(), required).eligible();
-                    return new CurrentProgress(new PhotoProgress(version.photoId(), version.photoVersionId(), eligible),
-                            version.revision());
+                    return new RecommendationEligibility(version.photoId(), version.photoVersionId(), version.revision(),
+                            Publications.evaluate(version.rosterConfirmed(), required));
                 }).toList();
     }
 
