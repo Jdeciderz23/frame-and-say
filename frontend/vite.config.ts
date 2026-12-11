@@ -9,6 +9,8 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': { target: 'http://127.0.0.1:8080', changeOrigin: true },
+      '/oauth2/authorization/frame': { target: 'http://127.0.0.1:8080', changeOrigin: true },
+      '/login/oauth2/code/frame': { target: 'http://127.0.0.1:8080', changeOrigin: true },
     },
   },
   test: {

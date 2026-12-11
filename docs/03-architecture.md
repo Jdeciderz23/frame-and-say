@@ -34,7 +34,7 @@ flowchart LR
 ## API 与持久化约定
 
 - [OpenAPI](api/openapi.yaml) 中的 `implemented` 表示当前联调入口，`planned` 表示接口草案。
-- 业务请求使用显式 Bearer 头，服务端确定当前联调身份。发起人可以创建和撤销活动邀请，已认证账号可以领取。账号暂停由服务端配置的管理员执行。正式登录提供方仍待选型。[活动邀请验收](design/invitation-validation.md) · [账号处置验收](design/account-suspension-validation.md)
+- 浏览器启用 OIDC 时以服务端会话识别当前应用账号，写操作校验 CSRF 凭据。合成身份在开发环境以显式 Bearer 头联调。发起人可以创建和撤销邀请，已认证账号可以领取。账号暂停由服务端配置的管理员执行。部署环境的身份提供方按 D-06 确认。[登录验收](design/oidc-login-validation.md) · [活动邀请验收](design/invitation-validation.md) · [账号处置验收](design/account-suspension-validation.md)
 - 业务错误使用 `application/problem+json`。未提供有效身份返回 `401`，活动成员或角色不足返回 `403`，资源不存在或不属于路径指定活动返回 `404`，名单修订过期返回 `409`。
 - 每个表保持清楚的写入归属。合入后的 Flyway 文件保留，新增变更使用下一版迁移。写入同时校验活动、照片及媒体版本的归属，数据库外键和唯一约束负责守住基本一致性。
 - 业务文件限定 JPEG/PNG，单文件最多 8 MiB，单次请求最多 9 MiB。服务端先核对格式、尺寸与像素上限，再解码和生成缩略图。成员通过受保护的接口读取缩略图。

@@ -2,19 +2,24 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { AlbumRequestError, albumError, localTokenKey } from '../api/album'
+import { useBrowserSession } from '../api/browserSession'
 import { acceptInvitation } from '../api/invitations'
+import BrowserLogin from '../components/BrowserLogin.vue'
 
 const route = useRoute()
 const invitation = computed(() => route.hash.slice(1))
 const valid = computed(() => /^[A-Za-z0-9_-]{43}$/.test(invitation.value))
+const browser = useBrowserSession()
+const demo = computed(() => browser.value?.oidcEnabled === false)
 const token = ref(sessionStorage.getItem(localTokenKey) ?? '')
+const activeId = computed(() => demo.value ? token.value : browser.value?.userId)
 const enteredToken = ref('')
 const eventId = ref('')
 const busy = ref(false)
 const error = ref('')
 let request: AbortController | undefined
 onBeforeUnmount(() => request?.abort())
-watch(invitation, () => {
+watch([invitation, activeId], () => {
   request?.abort()
   request = undefined
   eventId.value = ''
@@ -39,13 +44,13 @@ function disconnect() {
 }
 
 async function accept() {
-  if (!valid.value || !token.value || busy.value) return
+  if (!valid.value || !activeId.value || busy.value) return
   const controller = new AbortController()
   request = controller
   busy.value = true
   error.value = ''
   try {
-    const accepted = await acceptInvitation(invitation.value, token.value, controller.signal)
+    const accepted = await acceptInvitation(invitation.value, demo.value ? token.value : '', controller.signal)
     if (!controller.signal.aborted) eventId.value = accepted.eventId
   } catch (cause) {
     if (controller.signal.aborted) return
@@ -78,15 +83,16 @@ async function accept() {
         <RouterLink :to="{ path: '/album', query: { event: eventId } }" replace class="button primary">打开活动相册</RouterLink>
       </template>
       <template v-else>
-        <form v-if="!token" class="event-form" @submit.prevent="connect">
+        <BrowserLogin v-if="!demo" />
+        <form v-if="demo && !token" class="event-form" @submit.prevent="connect">
           <label for="invite-token">本机联调令牌</label>
           <input id="invite-token" v-model="enteredToken" type="password" required autocomplete="off" />
           <button type="submit" class="button">连接联调身份</button>
         </form>
-        <template v-else>
+        <template v-if="activeId">
           <p v-if="error" class="error-message" role="alert">{{ error }}</p>
           <button class="button primary" :disabled="busy" type="button" @click="accept">{{ busy ? '正在确认…' : '接受邀请' }}</button>
-          <button class="button" :disabled="busy" type="button" @click="disconnect">切换联调身份</button>
+          <button v-if="demo" class="button" :disabled="busy" type="button" @click="disconnect">切换联调身份</button>
         </template>
       </template>
     </div>

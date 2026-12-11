@@ -11,9 +11,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class CurrentActor {
     public String requireId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication instanceof BearerTokenAuthentication bearer && bearer.isAuthenticated()) {
-            return bearer.getName();
+        if (authentication != null && authentication.isAuthenticated()
+                && (authentication instanceof BearerTokenAuthentication
+                    || authentication.getPrincipal() instanceof ApplicationOidcUser)) {
+            return authentication.getName();
         }
-        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A valid bearer token is required");
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required");
     }
 }

@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from './views/HomeView.vue'
 import HealthView from './views/HealthView.vue'
 import NotFoundView from './views/NotFoundView.vue'
+import { takeLoginReturn } from './api/browserSession'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -14,6 +15,10 @@ export const router = createRouter({
     { path: '/:pathMatch(.*)*', component: NotFoundView, meta: { title: '页面未找到 · 照有商量' } },
   ],
   scrollBehavior: () => ({ top: 0 }),
+})
+
+router.beforeEach(to => {
+  if (to.path === '/events' && to.query.login === 'ok') return takeLoginReturn()
 })
 
 router.afterEach((to) => {
