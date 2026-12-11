@@ -7,6 +7,10 @@ const route = useRoute()
 const busy = ref(false)
 const logoutError = ref('')
 
+function login() {
+  startBrowserLogin(route.fullPath, route.path === '/events' && route.query.login === 'failed')
+}
+
 async function logout() {
   busy.value = true
   logoutError.value = ''
@@ -33,7 +37,7 @@ async function logout() {
     </template>
     <template v-else>
       <p v-if="route.query.login === 'failed'" class="error-message" role="alert">登录未完成，请重新登录。</p>
-      <button class="button primary" type="button" @click="startBrowserLogin(route.fullPath)">登录</button>
+      <button class="button primary" type="button" @click="login">登录</button>
     </template>
   </div>
 </template>

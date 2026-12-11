@@ -7,6 +7,7 @@ import com.groupphoto.consensus.identity.AccountDirectory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +17,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class EventMembership {
     private static final String ORGANIZER = "ORGANIZER";
     private static final String PARTICIPANT = "PARTICIPANT";
+    private static final String MEMBER_DETAILS = """
+            SELECT m.user_id, m.role, COALESCE(oidc.display_name, m.user_id) AS display_name
+            FROM event_members m LEFT JOIN oidc_accounts oidc ON oidc.user_id = m.user_id
+            WHERE m.event_id = ?
+            """;
+    private static final RowMapper<Member> MEMBER_ROW = (row, index) ->
+            new Member(row.getString("user_id"), row.getString("display_name"), row.getString("role"));
     private final JdbcTemplate jdbc;
     private final AccountDirectory accounts;
 
@@ -59,13 +67,7 @@ public class EventMembership {
 
     public List<Member> list(String eventId, String actorId) {
         requireMember(eventId, actorId);
-        return jdbc.query("""
-                SELECT user_id, role FROM event_members WHERE event_id = ?
-                ORDER BY role, user_id
-                """, (row, index) -> {
-            String userId = row.getString("user_id");
-            return new Member(userId, userId, row.getString("role"));
-        }, eventId);
+        return jdbc.query(MEMBER_DETAILS + "ORDER BY m.role, m.user_id", MEMBER_ROW, eventId);
     }
 
     public void addParticipant(String eventId, String actorId, String targetId) {
@@ -85,9 +87,9 @@ public class EventMembership {
     }
 
     Member requireMemberRecord(String eventId, String userId) {
-        String memberRole = role(eventId, userId).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.FORBIDDEN, "Event membership is required"));
-        return new Member(userId, userId, memberRole);
+        return jdbc.query(MEMBER_DETAILS + "AND m.user_id = ?", MEMBER_ROW, eventId, userId)
+                .stream().findFirst().orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.FORBIDDEN, "Event membership is required"));
     }
 
     private Optional<String> role(String eventId, String actorId) {

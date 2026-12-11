@@ -6,9 +6,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.ClientRegistrations;
-import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -23,11 +23,22 @@ class OidcIdentityConfiguration {
                                              @Value("${app.oidc.client-secret}") String clientSecret,
                                              @Value("${app.oidc.redirect-uri}") String redirectUri) {
         if (clientSecret.isBlank()) throw new IllegalArgumentException("An OIDC client secret is required");
-        var registration = ClientRegistrations.fromIssuerLocation(issuer).registrationId("frame")
-                .clientId(clientId).clientSecret(clientSecret)
-                .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
-                .redirectUri(redirectUri).scope("openid").build();
-        return new InMemoryClientRegistrationRepository(registration);
+        return new ClientRegistrationRepository() {
+            private ClientRegistration registration;
+
+            @Override
+            public synchronized ClientRegistration findByRegistrationId(String registrationId) {
+                if (!"frame".equals(registrationId)) return null;
+                if (registration == null) {
+                    // A failed lookup leaves discovery available to the next login attempt.
+                    registration = ClientRegistrations.fromOidcIssuerLocation(issuer).registrationId(registrationId)
+                            .clientId(clientId).clientSecret(clientSecret)
+                            .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                            .redirectUri(redirectUri).scope("openid", "profile").build();
+                }
+                return registration;
+            }
+        };
     }
 
     @Bean
@@ -38,7 +49,10 @@ class OidcIdentityConfiguration {
             if (user.getIssuer() == null || user.getSubject() == null || user.getSubject().isBlank()) {
                 throw new OAuth2AuthenticationException("invalid_id_token");
             }
-            return new ApplicationOidcUser(user, accounts.oidcUserId(user.getIssuer().toString(), user.getSubject()));
+            String fullName = user.getFullName();
+            String displayName = fullName == null || fullName.isBlank() ? user.getPreferredUsername() : fullName;
+            String userId = accounts.oidcUserId(user.getIssuer().toString(), user.getSubject(), displayName);
+            return new ApplicationOidcUser(user, userId);
         };
     }
 }

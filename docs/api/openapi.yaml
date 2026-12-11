@@ -1207,8 +1207,10 @@ components:
       properties:
         userId:
           type: string
+          description: 稳定的内部账号标识，用于匹配成员与权限。
         displayName:
           type: string
+          description: 名册与出镜名单中的显示名。正式账号来自 OIDC 资料或应用回退标签。
         role:
           type: string
           enum: [ORGANIZER, PARTICIPANT]

@@ -21,6 +21,7 @@ import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -30,10 +31,12 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
@@ -79,6 +82,7 @@ class ApiSecurity {
         var resolver = new DefaultOAuth2AuthorizationRequestResolver(clients, "/oauth2/authorization");
         resolver.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce().andThen(
                 builder -> builder.additionalParameters(params -> params.put("prompt", "login"))));
+        var loginFailure = new SimpleUrlAuthenticationFailureHandler(frontendOrigin.resolve("/events?login=failed").toString());
         return http
                 .securityMatcher(request -> request.getHeader(HttpHeaders.AUTHORIZATION) == null)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -104,7 +108,14 @@ class ApiSecurity {
                         .authorizationEndpoint(auth -> auth.authorizationRequestResolver(resolver))
                         .userInfoEndpoint(info -> info.oidcUserService(users))
                         .defaultSuccessUrl(frontendOrigin.resolve("/events?login=ok").toString(), true)
-                        .failureUrl(frontendOrigin.resolve("/events?login=failed").toString()))
+                        .failureHandler(loginFailure)
+                        .withObjectPostProcessor(new ObjectPostProcessor<OAuth2AuthorizationRequestRedirectFilter>() {
+                            @Override
+                            public <O extends OAuth2AuthorizationRequestRedirectFilter> O postProcess(O filter) {
+                                filter.setAuthenticationFailureHandler(loginFailure);
+                                return filter;
+                            }
+                        }))
                 .logout(logout -> logout
                         .logoutUrl("/api/auth/logout")
                         .deleteCookies("JSESSIONID")

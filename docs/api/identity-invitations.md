@@ -6,6 +6,8 @@
 
 Spring Security OAuth2 Login 处理 OIDC 授权码、PKCE S256、回调与身份验证。服务端把已验证的 `issuer + subject` 组合摘要映射为唯一的项目内部用户 ID。本地联调使用下文的 Keycloak，部署环境的提供方由 D-06 跟踪。
 
+应用启动后按需发现提供方。发现成功后复用客户端配置。初次发现失败时，应用仍可提供健康检查，页面提示重试；重新发起登录会再次尝试发现。登录成功后返回首次发起登录的活动或邀请地址。
+
 浏览器通过 HttpOnly、SameSite=Lax 的服务端会话 Cookie 访问应用。HTTPS 部署使用默认的 Secure Cookie。浏览器写请求须携带 `GET /api/auth/session` 返回的 CSRF 凭据。退出销毁应用会话，授权客户端信息随该会话结束。再次发起登录时要求提供方重新验证身份。
 
 显式 Bearer 请求继续走独立的无状态联调身份校验。成员、名单、授权及账号暂停继续按同一内部身份判定。[两账号验证](../design/oidc-login-validation.md)
@@ -38,7 +40,7 @@ cp scripts/fixtures/oidc/frame-test-realm.json "$KC_DIR/data/import/"
 
 ## 与现有身份边界衔接
 
-1. 内部账号按 `issuer + subject` 独立映射，数据库保存唯一组合摘要与内部账号 ID。
+1. 内部账号按 `issuer + subject` 独立映射，数据库保存唯一组合摘要与内部账号 ID。登录请求 `openid profile`，成员名册与出镜名单优先采用提供方给出的姓名，其次为用户名。缺少称呼时保留已保存的显示名，首次缺少称呼则使用「成员」加内部编号前八位。合成身份沿用原标签。
 2. `CurrentActor` 从已验证的浏览器会话或联调 Bearer 凭据取得本人身份。成员关系仍限定活动内角色。
 3. 已暂停账号的受保护访问由安全链检查，管理员按成员身份访问活动。[账号处置验收](../design/account-suspension-validation.md)
 

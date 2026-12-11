@@ -56,8 +56,8 @@ export async function logoutBrowser() {
   endBrowserSession()
 }
 
-export function startBrowserLogin(path: string) {
-  sessionStorage.setItem(returnKey, path)
+export function startBrowserLogin(path: string, retry = false) {
+  if (!retry) sessionStorage.setItem(returnKey, path)
   window.location.assign('/oauth2/authorization/frame')
 }
 
