@@ -38,6 +38,8 @@ class RecommendationService {
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public SelectionResult select(String eventId, String actorId, int count, Purpose purpose) {
         membership.requireOrganizer(eventId, actorId);
+        // 串行化同一活动的并发生成，避免两个写入方同时 DELETE（都未命中）后 INSERT 主键冲突。
+        membership.lockEvent(eventId);
         SelectionResult result = compute(eventId, actorId, count, purpose);
         store.save(eventId, purpose, result, eligibilityFingerprint(eventId, actorId, purpose));
         return result;

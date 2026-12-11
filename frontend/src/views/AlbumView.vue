@@ -46,6 +46,7 @@ function editorFor(item: AlbumEvent) {
 
 const progressPurpose = ref<Purpose>('INTERNAL_SHARE')
 const selectionsRevision = ref(0)
+const recommendationRevision = ref(0)
 const resolvingVersion = ref(false)
 const versionLinkError = ref('')
 const versionLinkRetry = ref(0)
@@ -127,6 +128,11 @@ watch(token, () => lastViewed.clear(), { flush: 'sync' })
 watch([activePhoto, selectedVersionId], ([photo, version]) => {
   if (photo) lastViewed.set(eventId.value, { photo: photo.photoId, version: version || photo.photoVersionId })
 }, { flush: 'post' })
+
+// 成员返回相册（离开照片视图）时重读推荐理由，反映刚保存的授权变更。
+watch(activePhoto, (current, previous) => {
+  if (!current && previous) recommendationRevision.value++
+})
 
 watch([photoHeading, photoKey], ([heading, key], [previous, oldKey]) => {
   if (heading && (heading !== previous || key !== oldKey)) {
@@ -489,7 +495,8 @@ watch([token, event], (_, __, cleanup) => {
       <div v-show="!activePhoto" class="album-tools">
         <SelectionTarget :key="'target-' + event.id" :event="event" :editor="editorFor(event)" />
         <PhotoRecommendation id="album-recommendation" tabindex="-1" :key="'recommendation-' + event.id"
-          :event="event" :token="token" :photos="photos" :readonly="event.memberRole !== 'ORGANIZER'" />
+          :event="event" :token="token" :photos="photos" :readonly="event.memberRole !== 'ORGANIZER'"
+          :revision="recommendationRevision" />
         <PhotoUploadForm id="album-upload-section" tabindex="-1" :key="event.id" :event-id="event.id" :token="token"
           :refresh-photos="refreshPhotos" @uploaded="refreshPhotos" />
         <template v-if="!photosLoading && !photosError && !activePhoto">

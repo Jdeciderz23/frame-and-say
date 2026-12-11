@@ -4,7 +4,7 @@ import { albumError, AlbumRequestError, type AlbumEvent, type AlbumPhoto } from 
 import { purposes, type Purpose } from '../api/consent'
 import { readRecommendation, recommendPhotos, type Recommendation } from '../api/recommendation'
 
-const props = defineProps<{ event: AlbumEvent; token: string; photos: AlbumPhoto[]; readonly?: boolean }>()
+const props = defineProps<{ event: AlbumEvent; token: string; photos: AlbumPhoto[]; readonly?: boolean; revision?: number }>()
 const count = ref<number | ''>(props.event.desiredPhotoCount ?? '')
 const purpose = ref<Purpose>('INTERNAL_SHARE')
 const result = ref<Recommendation>()
@@ -81,6 +81,10 @@ async function load() {
 
 onMounted(load)
 watch(purpose, () => {
+  if (props.readonly) void load()
+})
+// 成员返回推荐区或本地授权变更后，重读当前用途的资格状态，避免继续展示已失效的旧结果。
+watch(() => props.revision, () => {
   if (props.readonly) void load()
 })
 </script>
