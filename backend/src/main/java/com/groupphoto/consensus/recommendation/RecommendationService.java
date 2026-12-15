@@ -35,13 +35,15 @@ class RecommendationService {
     }
 
     /** 发起人生成推荐：允许指定本次目标，落库按 (活动, 用途) 供成员只读查回。 */
-    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SelectionResult select(String eventId, String actorId, int count, Purpose purpose) {
         membership.requireOrganizer(eventId, actorId);
-        // 串行化同一活动的并发生成，避免两个写入方同时 DELETE（都未命中）后 INSERT 主键冲突。
+        // READ_COMMITTED + 活动行锁串行化并发生成，保证等锁放行后 DELETE 可见上一事务提交的记录，
+        // 避免两个写入方同时 DELETE 未命中后 INSERT 触发复合主键冲突。
         membership.lockEvent(eventId);
-        SelectionResult result = compute(eventId, actorId, count, purpose);
-        store.save(eventId, purpose, result, eligibilityFingerprint(eventId, actorId, purpose));
+        var eligibilities = consents.recommendationEligibility(eventId, actorId, purpose);
+        SelectionResult result = compute(eventId, actorId, count, purpose, eligibilities);
+        store.save(eventId, purpose, result, eligibilityFingerprint(eligibilities));
         return result;
     }
 
@@ -52,14 +54,16 @@ class RecommendationService {
         RecommendationStore.StoredSelection stored = store.find(eventId, purpose)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "The organizer has not generated a recommendation for this purpose"));
-        boolean stale = !stored.eligibilityFingerprint().equals(eligibilityFingerprint(eventId, actorId, purpose));
+        String currentFingerprint = eligibilityFingerprint(consents.recommendationEligibility(eventId, actorId, purpose));
+        boolean stale = !stored.eligibilityFingerprint().equals(currentFingerprint);
         return stale ? new SelectionResult(stored.result().purpose(), stored.result().selectedPhotoVersionIds(),
                 stored.result().requestedCount(), stored.result().complete(), stored.result().reasons(),
                 stored.result().metrics(), true) : stored.result();
     }
 
-    private SelectionResult compute(String eventId, String actorId, int count, Purpose purpose) {
-        var candidates = consents.recommendationEligibility(eventId, actorId, purpose).stream()
+    private SelectionResult compute(String eventId, String actorId, int count, Purpose purpose,
+                                    List<ConsentService.RecommendationEligibility> eligibilities) {
+        var candidates = eligibilities.stream()
                 .map(row -> new Candidate(row.photoId(), row.photoVersionId(), row.subjectRevision(), row.eligibility()))
                 .toList();
         var members = membership.list(eventId, actorId).stream().map(row -> new EventMember(row.userId())).toList();
@@ -71,8 +75,8 @@ class RecommendationService {
      * 资格指纹：把当前用途的合格候选集（版本、名单修订与授权结论）排序后哈希。读取时重算比对，
      * 用于识别已保存结果是否因授权或名单变化而失效；不包含评分或成员列表变化。
      */
-    private String eligibilityFingerprint(String eventId, String actorId, Purpose purpose) {
-        String canonical = consents.recommendationEligibility(eventId, actorId, purpose).stream()
+    private String eligibilityFingerprint(List<ConsentService.RecommendationEligibility> eligibilities) {
+        String canonical = eligibilities.stream()
                 .sorted(Comparator.comparing(ConsentService.RecommendationEligibility::photoVersionId))
                 .map(row -> row.photoVersionId() + ":" + row.subjectRevision() + ":"
                         + row.eligibility().eligible() + ":" + row.eligibility().reason())

@@ -1015,18 +1015,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Selection'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           description: 发起人尚未为该用途生成推荐，没有可查看的结果
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
     post:
       operationId: selectPhotos
       summary: 发起人申请选片并返回结构化解释
       description: >-
         应用从服务端读取活动成员、当前版本、偏好和当前用途中有效的授权，
-        先排除不合格候选，再运行算法并返回汇总原因和效用。结果是本次计算的建议。
+        先排除不合格候选，再运行算法并返回汇总原因和效用。每次生成按 (活动, 用途)
+        覆盖保存最近一次结果供活动成员只读查回，不修改活动已保存的目标张数，也不改动已确认清单。
       x-implementation-status: implemented
       x-task-id: W2-04
       requestBody:
@@ -1377,6 +1384,7 @@ components:
                 minimum: 0
         metrics:
           type: object
+          required: [eligiblePhotoCount]
           properties:
             eligiblePhotoCount:
               type: integer
@@ -1387,7 +1395,7 @@ components:
               type: number
         stale:
           type: boolean
-          description: 生成后授权或名单已变化时为 true，表示结果可能已失效；仅只读接口回填。
+          description: 生成后授权或名单已变化时为 true，表示结果可能已失效；生成接口固定返回 false，只读接口按当前资格指纹判定。
     AccountSuspension:
       type: object
       required: [targetUserId, actorUserId, action, result, occurredAt]
