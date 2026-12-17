@@ -2,6 +2,7 @@ package com.groupphoto.consensus.recommendation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -13,9 +14,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.groupphoto.consensus.authorization.Publications.Purpose;
+import com.groupphoto.consensus.membership.EventMembership;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -29,6 +30,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import org.flywaydb.core.Flyway;
 import org.hamcrest.Matchers;
@@ -44,6 +46,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -75,6 +78,8 @@ class RecommendationIntegrationTest {
     private ObjectMapper json;
     @Autowired
     private JdbcTemplate jdbc;
+    @MockitoSpyBean
+    private EventMembership membership;
 
     @Test
     void fourCandidateFlowPreservesSavedTargetAndConfirmedSelectionAndExposesStaleRead() throws Exception {
@@ -180,6 +185,60 @@ class RecommendationIntegrationTest {
     }
 
     @Test
+    void memberJoiningAfterTheRosterReadOnlyAffectsTheNextGeneration() throws Exception {
+        String eventId = createEvent("Joining during recommendation", 1);
+        Photo photo = upload(eventId);
+        confirmRoster(photo, 0);
+        score(photo, ORGANIZER, 1);
+
+        // 固定交错顺序，在真实成员查询与评分查询之间用另一个连接完成入组及评分。
+        doAnswer(call -> {
+            var snapshot = call.callRealMethod();
+            try (var worker = Executors.newSingleThreadExecutor()) {
+                worker.submit(() -> {
+                    addParticipant(eventId);
+                    score(photo, PARTICIPANT, -1);
+                    return null;
+                }).get(10, TimeUnit.SECONDS);
+            }
+            return snapshot;
+        }).doCallRealMethod().when(membership).list(eventId, "organizer");
+
+        JsonNode first = body(recommend(eventId, ORGANIZER, 1, Purpose.INTERNAL_SHARE)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.metrics.minimumMemberUtility").value(1.0))
+                .andExpect(jsonPath("$.metrics.totalMemberUtility").value(1.0)));
+        assertThat(body(readSelection(eventId, PARTICIPANT, Purpose.INTERNAL_SHARE)
+                .andExpect(status().isOk()))).isEqualTo(first);
+
+        recommend(eventId, ORGANIZER, 1, Purpose.INTERNAL_SHARE)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.metrics.minimumMemberUtility").value(-1.0))
+                .andExpect(jsonPath("$.metrics.totalMemberUtility").value(0.0));
+    }
+
+    @Test
+    void onlyEventMembersCanReadTheGeneratedSnapshotIncludingOriginalReasonOrder() throws Exception {
+        String eventId = createEvent("Mixed exclusion reasons", 1);
+        upload(eventId); // 名单尚未确认
+        Photo pending = upload(eventId);
+        confirmRoster(pending, 0, "organizer"); // 尚未授权
+        JsonNode generated = body(recommend(eventId, ORGANIZER, 1, Purpose.INTERNAL_SHARE)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reasons.length()").value(3)));
+
+        mvc.perform(get("/api/events/{event}/selections", eventId)).andExpect(status().isUnauthorized());
+        readSelection(eventId, PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isForbidden());
+        addParticipant(eventId);
+        assertThat(body(readSelection(eventId, PARTICIPANT, Purpose.INTERNAL_SHARE)
+                .andExpect(status().isOk()))).isEqualTo(generated);
+        upload(eventId);
+        readSelection(eventId, PARTICIPANT, Purpose.INTERNAL_SHARE)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stale").value(true));
+    }
+
+    @Test
     void concurrentGenerationsSerializeAndLeaveOneConsistentRecommendationForMembers() throws Exception {
         String eventId = createEventWithParticipant("Concurrent recommendation check", 3);
         Photo allowedOne = upload(eventId);
@@ -245,31 +304,13 @@ class RecommendationIntegrationTest {
     }
 
     @Test
-    void flywayUpgradeFromV9ThroughV10ToV11PreservesExistingDataAndEnforcesV11Constraints(@TempDir Path migrationsDir)
+    void flywayUpgradeFromV9ThroughV10ToV11PreservesExistingDataAndEnforcesV11Constraints()
             throws Exception {
-        // 复用仓库 V1–V9 与 V11，并放入与 #98 同结构的 V10 迁移，验证空库初始化与 V9→V10→V11 升级路径。
-        Path repoMigrations = Path.of("src/main/resources/db/migration");
-        try (var files = Files.list(repoMigrations)) {
-            for (Path file : files.toList()) {
-                if (file.getFileName().toString().endsWith(".sql")) {
-                    Files.copy(file, migrationsDir.resolve(file.getFileName()));
-                }
-            }
-        }
-        Files.writeString(migrationsDir.resolve("V10__oidc_accounts.sql"), """
-                CREATE TABLE oidc_accounts (
-                    user_id VARCHAR(36) PRIMARY KEY,
-                    identity_digest CHAR(64) NOT NULL UNIQUE,
-                    display_name VARCHAR(100) NOT NULL
-                );
-                """);
-
         String jdbcUrl = "jdbc:h2:mem:v9_to_v11_" + UUID.randomUUID().toString().replace("-", "")
                 + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
-        String location = "filesystem:" + migrationsDir.toAbsolutePath();
 
-        // 1. 先迁移至 V9，并写入既有活动、成员、照片与版本记录。
-        Flyway.configure().dataSource(jdbcUrl, "sa", "").locations(location).target("9").load().migrate();
+        // 1. 直接运行应用自带的迁移至 V9，并写入既有活动、成员、照片与版本记录。
+        Flyway.configure().dataSource(jdbcUrl, "sa", "").target("9").load().migrate();
         String existingEventId = UUID.randomUUID().toString();
         String existingPhotoId = UUID.randomUUID().toString();
         String existingVersionId = UUID.randomUUID().toString();
@@ -305,7 +346,7 @@ class RecommendationIntegrationTest {
         }
 
         // 2. 从 V9 升级经过 V10 到 V11，并校验迁移历史。
-        Flyway upgraded = Flyway.configure().dataSource(jdbcUrl, "sa", "").locations(location).load();
+        Flyway upgraded = Flyway.configure().dataSource(jdbcUrl, "sa", "").target("11").load();
         var result = upgraded.migrate();
         assertThat(result.migrationsExecuted).isEqualTo(2);
         assertThat(result.targetSchemaVersion).isEqualTo("11");
@@ -323,36 +364,34 @@ class RecommendationIntegrationTest {
                 assertThat(rs.next()).isTrue();
             }
 
-            st.executeUpdate("""
+            String head = """
                     INSERT INTO recommendation_results
                         (event_id, purpose, requested_count, complete, eligible_photo_count,
                          minimum_member_utility, total_member_utility, eligibility_fingerprint)
-                    VALUES ('%s', 'INTERNAL_SHARE', 2, TRUE, 2, 1.0, 2.0, '%s')
-                    """.formatted(existingEventId, "a".repeat(64)));
-            st.executeUpdate("""
+                    VALUES ('%s', '%s', 2, TRUE, 2, 1.0, 2.0, '%s')
+                    """;
+            String version = """
                     INSERT INTO recommendation_selected_versions (event_id, purpose, sort_order, photo_version_id)
-                    VALUES ('%s', 'INTERNAL_SHARE', 0, '%s')
-                    """.formatted(existingEventId, existingVersionId));
-            st.executeUpdate("""
+                    VALUES ('%s', '%s', 0, '%s')
+                    """;
+            String reason = """
                     INSERT INTO recommendation_reasons (event_id, purpose, reason_code, photo_count)
-                    VALUES ('%s', 'INTERNAL_SHARE', 'AUTHORIZATION_REQUIRED', 1)
-                    """.formatted(existingEventId));
+                    VALUES ('%s', '%s', 'AUTHORIZATION_REQUIRED', 1)
+                    """;
+            String fingerprint = "a".repeat(64);
+            for (String insert : List.of(head.formatted(existingEventId, "INTERNAL_SHARE", fingerprint),
+                    version.formatted(existingEventId, "INTERNAL_SHARE", existingVersionId),
+                    reason.formatted(existingEventId, "INTERNAL_SHARE"))) {
+                assertThat(st.executeUpdate(insert)).isEqualTo(1);
+                // H2 23505：主表及两个子表均拒绝重复主键。
+                assertSqlState(st, insert, "23505");
+            }
 
-            // 非法用途被 CHECK 约束拒绝。
-            assertThatThrownBy(() -> st.executeUpdate("""
-                    INSERT INTO recommendation_results
-                        (event_id, purpose, requested_count, complete, eligible_photo_count, eligibility_fingerprint)
-                    VALUES ('%s', 'INVALID', 1, TRUE, 1, '%s')
-                    """.formatted(existingEventId, "b".repeat(64))))
-                    .isInstanceOf(SQLException.class);
-
-            // 不存在的活动 ID 被外键拒绝。
-            assertThatThrownBy(() -> st.executeUpdate("""
-                    INSERT INTO recommendation_results
-                        (event_id, purpose, requested_count, complete, eligible_photo_count, eligibility_fingerprint)
-                    VALUES ('missing-event', 'PUBLIC_POST', 1, TRUE, 1, '%s')
-                    """.formatted("c".repeat(64))))
-                    .isInstanceOf(SQLException.class);
+            // 非法用途、缺少活动父行，以及活动相同但用途不同的两个孤立子行。
+            assertSqlState(st, head.formatted(existingEventId, "INVALID", fingerprint), "23513");
+            assertSqlState(st, head.formatted("missing-event", "PUBLIC_POST", fingerprint), "23506");
+            assertSqlState(st, version.formatted(existingEventId, "PUBLIC_POST", existingVersionId), "23506");
+            assertSqlState(st, reason.formatted(existingEventId, "PUBLIC_POST"), "23506");
 
             // 删除主表记录时，子表版本与原因记录级联清除。
             st.executeUpdate("DELETE FROM recommendation_results WHERE event_id = '" + existingEventId + "'");
@@ -367,18 +406,31 @@ class RecommendationIntegrationTest {
         }
     }
 
+    private void assertSqlState(Statement st, String insert, String expectedState) {
+        assertThatThrownBy(() -> st.executeUpdate(insert)).isInstanceOfSatisfying(SQLException.class,
+                error -> assertThat(error.getSQLState()).isEqualTo(expectedState));
+    }
+
     private String createEventWithParticipant(String name, int desiredCount) throws Exception {
-        String eventId = body(mvc.perform(post("/api/events")
+        String eventId = createEvent(name, desiredCount);
+        addParticipant(eventId);
+        return eventId;
+    }
+
+    private String createEvent(String name, int desiredCount) throws Exception {
+        return body(mvc.perform(post("/api/events")
                         .header(HttpHeaders.AUTHORIZATION, ORGANIZER)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"" + name + "\",\"desiredPhotoCount\":" + desiredCount + "}"))
                 .andExpect(status().isCreated())).path("id").asText();
+    }
+
+    private void addParticipant(String eventId) throws Exception {
         mvc.perform(post("/api/events/{event}/members", eventId)
                         .header(HttpHeaders.AUTHORIZATION, ORGANIZER)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":\"participant\"}"))
                 .andExpect(status().isNoContent());
-        return eventId;
     }
 
     private Photo upload(String eventId) throws Exception {

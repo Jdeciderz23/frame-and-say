@@ -35,6 +35,13 @@ const zoomIndex = ref(0)
 const zoom = computed(() => zoomLevels[zoomIndex.value] ?? 1)
 const previewPhoto = computed(() => selected.value?.photo
   ?? (!props.selectedVersionId || props.selectedVersionId === props.photo.photoVersionId ? props.photo : undefined))
+const photoRatio = ref(1.5)
+
+watch(() => previewPhoto.value?.photoVersionId, () => { photoRatio.value = 1.5 })
+
+function fitPhoto(width: number, height: number) {
+  if (width > 0 && height > 0) photoRatio.value = width / height
+}
 
 watch([() => props.photo.photoId, () => props.selectedVersionId], () => {
   zoomIndex.value = 0
@@ -155,8 +162,8 @@ async function submit() {
       <div class="canvas-toolbar">
         <slot name="toolbar" />
         <div class="zoom-tools" role="group" aria-label="预览缩放">
-          <button type="button" class="workspace-button fit-button" :disabled="zoomIndex === 0" @click="zoomIndex = 0">
-            <WorkspaceIcon name="fit" /> 适应
+          <button type="button" class="workspace-button fit-button" aria-label="适应" :disabled="zoomIndex === 0" @click="zoomIndex = 0">
+            <WorkspaceIcon name="fit" /> <span>适应</span>
           </button>
           <div class="zoom-stepper">
             <button type="button" class="workspace-icon-button" aria-label="缩小" :disabled="zoomIndex === 0" @click="zoomIndex--">
@@ -170,10 +177,13 @@ async function submit() {
       </div>
       <div class="viewer-stage">
         <slot name="previous" />
-        <div class="viewer-viewport" ref="viewport" :class="{ 'is-zoomed': zoom > 1 }" :style="{ '--photo-zoom': zoom }">
+        <div class="viewer-viewport" ref="viewport" :class="{ 'is-zoomed': zoom > 1 }"
+          :style="{ '--photo-zoom': zoom, '--photo-ratio': photoRatio }"
+          :tabindex="zoom > 1 ? 0 : undefined" :role="zoom > 1 ? 'region' : undefined"
+          :aria-label="zoom > 1 ? '放大的照片预览' : undefined">
           <div class="viewer-frame" :class="{ 'has-photo': previewPhoto }">
             <PhotoThumbnail v-if="previewPhoto" :event-id="eventId" :photo="previewPhoto" :token="token"
-              :alt="selected ? `${alt}，版本 ${selected.versionNumber}` : alt" variant="preview" />
+              :alt="selected ? `${alt}，版本 ${selected.versionNumber}` : alt" variant="preview" @dimensions="fitPhoto" />
             <p v-else-if="loading" class="viewer-placeholder" role="status">正在读取照片版本…</p>
             <p v-else-if="history" class="viewer-placeholder" role="status">该照片没有链接中指定的版本。</p>
           </div>
@@ -236,77 +246,116 @@ async function submit() {
 </template>
 
 <style scoped>
-.versions, .viewer-canvas, .viewer-inspector, .inspector-panel { display: grid; min-width: 0; gap: var(--spacing-2, 8px); }
-.inspector-panel:empty { display: none; }
-.canvas-toolbar { min-width: 0; }
-.zoom-tools, .inspector-tabs, .inspector-footer { display: none; }
-.viewer-viewport { min-width: 0; }
-.viewer-placeholder { padding: 16px; color: var(--muted); }
-.version-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.versions label { font-weight: 650; }
-.versions select { min-height: 44px; max-width: 100%; font: inherit; color: inherit; }
-.versions .error-message { margin: 0; }
-.save-version {
+.versions, .viewer-canvas, .viewer-inspector, .inspector-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  align-content: start;
+  gap: var(--spacing-2);
+}
+.inspector-panel:empty, .inspector-panel.is-inactive { display: none; }
+.canvas-toolbar {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3);
+}
+.zoom-tools, .zoom-stepper { display: flex; align-items: center; gap: var(--spacing-1); }
+.zoom-stepper {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-element);
+  background: var(--color-background-card);
+}
+.zoom-stepper output { min-width: 3em; text-align: center; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.zoom-stepper button { border-color: transparent; background: transparent; }
+.fit-button:disabled { opacity: 1; color: var(--color-text-secondary); }
+
+.viewer-stage { display: grid; min-width: 0; padding-inline: var(--spacing-3); }
+.viewer-viewport {
+  --preview-inset: 24px;
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  padding-block: var(--spacing-1) var(--spacing-2);
+  overflow: hidden;
+}
+.viewer-viewport.is-zoomed { display: block; max-height: var(--viewer-stage-height); overflow: auto; }
+.viewer-viewport:focus-visible { outline-offset: -3px; }
+.viewer-frame {
+  width: calc(min(100%, (var(--viewer-stage-height) - var(--preview-inset)) * var(--photo-ratio)) * var(--photo-zoom));
+  min-width: 0;
+  margin-inline: auto;
+}
+.viewer-frame.has-photo {
+  position: relative;
+  isolation: isolate;
+  padding: var(--spacing-1);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-element);
+  background: var(--photo-preview-background, var(--color-background-card));
+  box-shadow: var(--shadow-low);
+}
+.viewer-placeholder { padding: var(--spacing-4); color: var(--color-text-secondary); text-align: center; }
+.history-error { display: grid; gap: var(--spacing-2); justify-items: start; padding: var(--spacing-3); }
+
+.viewer-inspector {
+  gap: var(--spacing-3);
+  min-width: 0;
+  padding: var(--spacing-3) var(--spacing-4) max(var(--spacing-5), env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--color-border);
+  background: var(--color-background-surface);
+}
+.inspector-tabs { display: flex; gap: var(--spacing-4); border-bottom: 1px solid var(--color-border); }
+.inspector-tabs button {
+  min-height: var(--size-element-md);
+  padding: 0 var(--spacing-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.inspector-tabs button:hover { color: var(--color-text-primary); }
+.inspector-tabs button[aria-selected='true'] { color: var(--color-text-primary); border-color: var(--color-accent); }
+.inspector-panel { gap: var(--spacing-3); }
+.version-control, .save-version { display: grid; gap: var(--spacing-2); }
+.versions label { font-weight: 650; }
+.version-control select, .save-version input { width: 100%; }
+.save-version {
   justify-items: start;
-  gap: 8px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--viewer-surface, #fcfcf9);
+  padding: var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
 }
-.save-version input { max-width: 100%; min-width: 0; font: inherit; }
-.save-version input::file-selector-button { min-height: 44px; }
-.secondary { justify-self: start; color: var(--accent); background: #e8eddc; }
+.inspector-panel > button { justify-self: start; }
 
-@media (max-width: 1079px) {
-  .versions .viewer-inspector .inspector-footer { display: none; }
+@media (max-width: 759px) {
+  .viewer-inspector > :deep(.inspector-members) { order: 3; }
+  .viewer-inspector .inspector-footer { display: none; }
 }
 
-@media (min-width: 1080px) {
+@media (max-width: 540px) {
+  .canvas-toolbar { column-gap: var(--spacing-1); }
+  .fit-button { width: var(--size-element-md); padding: 0; }
+  .fit-button span { display: none; }
+}
+
+@media (min-width: 760px) {
   .versions { grid-template-columns: minmax(0, 1fr) var(--inspector-width); gap: 0; }
-  .viewer-canvas { align-content: start; gap: 0; }
-  .canvas-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-3);
-    padding: var(--spacing-4) var(--spacing-6);
-  }
-  .zoom-tools, .zoom-stepper { display: flex; align-items: center; gap: var(--spacing-2); }
-  .zoom-stepper { border: 1px solid var(--color-border); border-radius: var(--radius-element); background: var(--color-background-card); }
-  .zoom-stepper output { min-width: 3.1em; text-align: center; font-size: .875rem; font-variant-numeric: tabular-nums; }
-  .zoom-stepper button { border-color: transparent; background: transparent; }
-  .fit-button:disabled { opacity: 1; color: var(--color-text-secondary); }
-
+  .viewer-canvas { gap: 0; }
+  .canvas-toolbar { padding: var(--spacing-4) var(--spacing-5); }
   .viewer-stage {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) 40px;
+    grid-template-columns: var(--size-element-md) minmax(0, 1fr) var(--size-element-md);
     align-items: center;
-    gap: var(--spacing-2);
-    padding-inline: var(--spacing-3);
+    gap: var(--spacing-1);
   }
-  .viewer-viewport {
-    --viewer-preview-height: calc((var(--viewer-stage-height) - 74px) * var(--photo-zoom, 1));
-    height: var(--viewer-stage-height);
-    display: grid;
-    grid-template-rows: minmax(0, 1fr);
-    align-items: center;
-    padding: var(--spacing-4) var(--spacing-3) var(--spacing-6);
-    overflow: hidden;
-  }
-  .viewer-viewport.is-zoomed { display: block; overflow: auto; }
-  .viewer-frame { width: calc(100% * var(--photo-zoom)); min-width: 0; }
-  .viewer-frame.has-photo {
-    position: relative;
-    isolation: isolate;
-    padding: var(--spacing-2);
-    border: 1px solid var(--color-border-control);
-    border-radius: var(--radius-element);
-    background: var(--color-background-card);
-    box-shadow: var(--shadow-low);
-  }
+  .viewer-viewport { --preview-inset: 52px; padding: var(--spacing-3) var(--spacing-2) var(--spacing-5); }
+  .viewer-frame.has-photo { padding: var(--spacing-2); }
   .viewer-viewport:not(.is-zoomed) .has-photo::before,
   .viewer-viewport:not(.is-zoomed) .has-photo::after {
     content: '';
@@ -318,37 +367,21 @@ async function submit() {
     background: var(--color-background-card);
     pointer-events: none;
   }
-  .viewer-viewport:not(.is-zoomed) .has-photo::before { transform: translate(6px, 7px) rotate(1.35deg); }
-  .viewer-viewport:not(.is-zoomed) .has-photo::after { transform: translate(-5px, 5px) rotate(-.85deg); }
-  .viewer-placeholder { text-align: center; }
-  .history-error { padding: var(--spacing-3) var(--spacing-6); }
-
+  .viewer-viewport:not(.is-zoomed) .has-photo::before { transform: translate(5px, 7px) rotate(1.2deg); }
+  .viewer-viewport:not(.is-zoomed) .has-photo::after { transform: translate(-4px, 4px) rotate(-.8deg); }
   .viewer-inspector {
-    align-content: start;
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     gap: var(--spacing-4);
     min-height: calc(100svh - var(--workspace-header-height));
     padding: var(--spacing-5);
+    border-block-start: 0;
     border-inline-start: 1px solid var(--color-border);
-    background: var(--color-background-surface);
   }
-  .inspector-tabs { display: flex; gap: var(--spacing-4); border-bottom: 1px solid var(--color-border); }
-  .inspector-tabs button {
-    min-height: var(--size-element-md);
-    padding: 0 var(--spacing-3);
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    color: var(--color-text-secondary);
-    cursor: pointer;
-    font-weight: 600;
-  }
-  .inspector-tabs button:hover { color: var(--color-text-primary); }
-  .inspector-tabs button[aria-selected='true'] { color: var(--color-text-primary); border-color: var(--color-accent); }
-  .inspector-panel { gap: var(--spacing-4); align-content: start; }
-  .inspector-panel.is-inactive { display: none; }
-  .inspector-footer { display: flex; justify-content: center; grid-row: 4; }
-  .version-control { display: grid; }
-  .version-control select { width: 100%; }
+  .inspector-footer { grid-row: 4; }
+}
+
+@media (min-width: 1080px) {
+  .canvas-toolbar { padding-inline: var(--spacing-6); }
+  .viewer-viewport { --preview-inset: 74px; padding: var(--spacing-4) var(--spacing-3) var(--spacing-6); }
 }
 </style>

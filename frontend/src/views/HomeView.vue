@@ -1,35 +1,63 @@
 <script setup lang="ts">
+import WorkspaceIcon from '../components/WorkspaceIcon.vue'
+import coast from '../assets/album-coast.webp'
+
 const steps = [
-  { name: '一起选', detail: '在同一场活动中浏览照片，表达各自的偏好。' },
-  { name: '分别授权', detail: '你可以喜欢一张照片，也可以决定它能分享给谁。' },
-  { name: '公平推荐', detail: '在同意分享的照片里，挑出兼顾成员偏好的组合。' },
-]
+  { icon: 'photo', name: '一起选', detail: '打开同一本相册，给你看过的照片打分。' },
+  { icon: 'members', name: '分别授权', detail: '出镜者可以分别决定照片能否群内分享和公开发布。' },
+  { icon: 'layers', name: '公平推荐', detail: '从符合分享条件的照片中，找出兼顾成员偏好的组合。' },
+] as const
 </script>
 
 <template>
-  <section class="hero">
-    <div class="hero-copy">
-      <h1>照片怎么选，<br />大家<span class="accent">有商量。</span></h1>
-      <p class="hero-description">活动结束后，大家可以一起挑照片，<br class="desktop-break" />出镜的人各自决定照片可以分享给谁。</p>
-      <RouterLink to="/health" class="button primary">检查服务连接 <span aria-hidden="true">↗</span></RouterLink>
-      <p class="scope">面向 5–10 人的小型活动 · 单场不超过 100 张照片</p>
-    </div>
-    <aside class="project-note" aria-label="当前项目状态">
-      <h2>项目进度</h2>
-      <p>活动相册可使用本机联调身份浏览合成照片。</p>
-      <RouterLink to="/album" class="button primary">打开联调相册</RouterLink>
-    </aside>
-  </section>
-  <section class="approach" aria-labelledby="approach-heading">
-    <div class="section-label"><h2 id="approach-heading">一起选片的流程</h2></div>
-    <div class="step-grid">
-      <article v-for="step in steps" :key="step.name" class="step-card">
-        <h3>{{ step.name }}</h3><p>{{ step.detail }}</p>
+  <div class="page-width home">
+    <section class="home-hero" aria-labelledby="home-heading">
+      <div class="hero-copy">
+        <h1 id="home-heading">一起选出想分享的照片</h1>
+        <p>在同一本相册里看图、评价和确认分享，再生成适合本次用途的推荐组合。</p>
+        <div class="form-actions">
+          <RouterLink to="/events" class="button primary">我的活动 <WorkspaceIcon name="right" /></RouterLink>
+          <RouterLink to="/album" class="button">打开相册</RouterLink>
+        </div>
+      </div>
+      <figure class="home-photo">
+        <img :src="coast" alt="沿着海岸步道前行的徒步者" width="1099" height="733" fetchpriority="high" />
+      </figure>
+    </section>
+    <section class="home-steps" aria-label="选片流程">
+      <article v-for="step in steps" :key="step.name">
+        <WorkspaceIcon :name="step.icon" />
+        <h2>{{ step.name }}</h2>
+        <p>{{ step.detail }}</p>
       </article>
-    </div>
-  </section>
+    </section>
+  </div>
 </template>
 
 <style scoped>
-.project-note .button { margin-top: 16px; }
+.home { display: grid; gap: var(--spacing-6); }
+.home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  align-items: center;
+  gap: clamp(20px, 5vw, 56px);
+  padding: clamp(20px, 4vw, 40px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-surface);
+}
+.hero-copy { display: grid; gap: var(--spacing-5); }
+.hero-copy h1 { font-size: clamp(1.875rem, 4vw, 3.375rem); line-height: 1.16; text-wrap: balance; }
+.hero-copy p, .home-steps p { color: var(--color-text-secondary); line-height: 1.65; }
+.home-photo { margin: 0; padding: var(--spacing-2); border-radius: var(--radius-element); background: var(--color-background-card); box-shadow: var(--shadow-low); }
+.home-photo img { display: block; width: 100%; height: auto; border-radius: 4px; }
+.home-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--spacing-4); }
+.home-steps article { display: grid; gap: var(--spacing-2); align-content: start; padding: var(--spacing-4); border-block-start: 1px solid var(--color-border-control); }
+.home-steps svg { color: var(--color-accent); }
+.home-steps h2 { font-size: 1rem; }
+.home-steps p { font-size: .875rem; }
+@media (max-width: 700px) {
+  .home-hero, .home-steps { grid-template-columns: minmax(0, 1fr); }
+  .home-steps { gap: 0; }
+}
 </style>

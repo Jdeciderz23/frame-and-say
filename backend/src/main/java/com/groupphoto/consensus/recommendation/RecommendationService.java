@@ -68,11 +68,11 @@ class RecommendationService {
                 .toList();
         var members = membership.list(eventId, actorId).stream().map(row -> new EventMember(row.userId())).toList();
         return FairSelector.select(new SelectionInput(eventId, purpose, count, members, candidates,
-                preferences(eventId, candidates)));
+                preferences(eventId, members, candidates)));
     }
 
     /**
-     * 资格指纹：把当前用途的合格候选集（版本、名单修订与授权结论）排序后哈希。读取时重算比对，
+     * 资格指纹：把当前用途的所有候选（版本、名单修订与授权结论）排序后哈希。读取时重算比对，
      * 用于识别已保存结果是否因授权或名单变化而失效；不包含评分或成员列表变化。
      */
     private String eligibilityFingerprint(List<ConsentService.RecommendationEligibility> eligibilities) {
@@ -98,18 +98,21 @@ class RecommendationService {
         }
     }
 
-    private List<Preference> preferences(String eventId, List<Candidate> candidates) {
-        if (candidates.isEmpty()) {
+    private List<Preference> preferences(String eventId, List<EventMember> members, List<Candidate> candidates) {
+        if (members.isEmpty() || candidates.isEmpty()) {
             return List.of();
         }
+        // READ_COMMITTED 下本次只为已读取的成员构造评分矩阵，中途入组的成员从下一次生成开始计入。
         return jdbc.sql("""
                 SELECT m.user_id, v.id AS photo_version_id, p.preference_value
                 FROM event_members m
                 JOIN photo_versions v ON v.event_id = m.event_id AND v.id IN (:versions)
                 LEFT JOIN photo_preferences p ON p.photo_version_id = v.id
                     AND p.event_id = m.event_id AND p.user_id = m.user_id
-                WHERE m.event_id = :eventId
-                """).param("eventId", eventId).param("versions", candidates.stream().map(Candidate::photoVersionId).toList())
+                WHERE m.event_id = :eventId AND m.user_id IN (:memberIds)
+                """).param("eventId", eventId)
+                .param("memberIds", members.stream().map(EventMember::memberId).toList())
+                .param("versions", candidates.stream().map(Candidate::photoVersionId).toList())
                 .query((row, index) -> new Preference(row.getString("user_id"), row.getString("photo_version_id"),
                         row.getObject("preference_value", Integer.class))).list();
     }

@@ -4,7 +4,7 @@
 
 活动发起人通过 [`POST /api/events/{eventId}/selections`](openapi.yaml) 提交 `count` 与 `purpose`，得到当前候选、偏好与授权条件下的 `Selection`。活动相册的「推荐选片」可以从已保存的活动目标取初始值，也可以在表单中为本次计算指定数量。查看结果时可展开入选理由。清单确认和导出仍按各自接口复核。
 
-普通成员通过 [`GET /api/events/{eventId}/selections`](openapi.yaml) 只读查看发起人最近一次为该用途实际生成的推荐：结果按活动与用途落库查回，成员只能切换用途，不能生成或重算。返回同一份 `Selection`（入选版本、完整度、汇总原因码与效用），只给数量口径，不披露个人授权决定。发起人尚未为该用途生成时返回 `404`；生成后授权或名单已变化时返回 `stale: true`，并保留旧结果供查看。
+普通成员在「入选理由」通过 [`GET /api/events/{eventId}/selections`](openapi.yaml) 读取发起人对该用途最近一次生成的推荐。成员可以切换用途、刷新和查看汇总解释。只有发起人可以生成或重算。页面保留生成时的评分汇总，不展示个人授权决定。
 
 本文件定义“应用用例交给算法什么”和“算法能返回什么”：先列当前可用的能力，再给出输入/输出契约、待确认的规则与验证方法。推荐流程的顺序图见 [models/recommendation-sequence.md](../../models/recommendation-sequence.md)。
 
@@ -86,7 +86,7 @@
 | `AUTHORIZATION_REQUIRED` | `CONSENT_DENIED` + `CONSENT_PENDING` 的照片数量 |
 | `INSUFFICIENT_CANDIDATES` | `shortfall` |
 
-`SelectionResult` 与 OpenAPI 的 `Selection` 结构一致：`purpose`、`selectedPhotoVersionIds`、`requestedCount`、`complete`、`reasons`、`metrics` 与 `stale`。其中 `POST` 生成接口固定返回 `stale: false`，`GET` 只读接口在生成后授权或名单变化时返回 `stale: true`。`purpose` 回填本次选片的授权用途（`INTERNAL_SHARE` / `PUBLIC_POST`）：同一套候选与评分在两个用途下选片序列相同，但用途是选片记录的归属，结果必须显式保留，调用方据此区分归属（#12）。JSON 响应始终包含 `metrics` 对象（含 `eligiblePhotoCount`）。未计算的效用在 Java 中为 `null`，序列化时省略对应字段。
+`SelectionResult` 与 OpenAPI 的 `Selection` 结构一致：`purpose`、`selectedPhotoVersionIds`、`requestedCount`、`complete`、`reasons`、`metrics` 与 `stale`。其中 `POST` 生成接口固定返回 `stale: false`，`GET` 只读接口在候选版本、名单修订或当前用途的资格结论变化时返回 `stale: true`。`purpose` 回填本次选片的授权用途（`INTERNAL_SHARE` / `PUBLIC_POST`）：相同的合格候选与评分会产生相同的选片序列，但用途是选片记录的归属，结果必须显式保留，调用方据此区分归属（#12）。JSON 响应始终包含 `metrics` 对象（含 `eligiblePhotoCount`）。未计算的效用在 Java 中为 `null`，序列化时省略对应字段。
 
 ## 模拟数据
 
@@ -165,7 +165,7 @@ Content-Type: application/problem+json
 }
 ```
 
-前端普通成员侧展示空态提示「发起人尚未生成该用途的推荐，请等待发起人生成后查看」，不出现重试按钮。
+成员看到「发起人尚未生成该用途的推荐」。发起人生成后，成员点「刷新推荐」即可按当前用途读取。
 
 ### 2. 发起人生成推荐（目标 3 张，候选不足）
 
@@ -245,7 +245,7 @@ Content-Type: application/json
 
 ### 5. 撤回许可后成员重读识别失效（`stale: true`）
 
-成员打开照片页把 `v1` 的 `INTERNAL_SHARE` 决定改为 `DENY` 并保存（`PUT /api/events/{E}/photos/{P1}/consents/me` 返回 `204`），返回相册后 `AlbumView` 递增 `recommendationRevision`，`PhotoRecommendation` 按当前用途重发 `GET`：
+成员在照片页将 `v1` 的群内分享改为拒绝并保存。返回相册后，页面按当前选择的用途重新读取。
 
 ```http
 GET /api/events/{E}/selections?purpose=INTERNAL_SHARE
@@ -273,7 +273,7 @@ Content-Type: application/json
 }
 ```
 
-资格指纹比对不一致，响应保持旧结果供核对并将 `stale` 标为 `true`；页面顶部提示「该推荐对应的授权或名单已变化，内容可能已失效，请等待发起人重新生成」。
+`complete` 表示生成时是否达到目标。`stale: true` 时，成员端把结果标作「历史记录」并提示等待发起人重新生成。新增或删除照片、替换当前版本、更新名单修订或改变用途资格都会影响指纹。仅修改评分或新增成员不会改写这份结果。
 
 ### 6. 临时读取故障与同用途重试
 
@@ -289,4 +289,4 @@ Content-Type: application/json
 | `recommendation_selected_versions` | `(event_id, purpose, sort_order)` | `(event_id, purpose) → recommendation_results` (`ON DELETE CASCADE`) | 按顺序保存入选版本 ID（应用层按版本归属核对） |
 | `recommendation_reasons` | `(event_id, purpose, reason_code)` | `(event_id, purpose) → recommendation_results` (`ON DELETE CASCADE`) | 按原因码保存公开汇总数量 |
 
-`RecommendationService.select` 在 `READ_COMMITTED` 事务内先执行 `membership.lockEvent(eventId)`（`SELECT ... FOR UPDATE`）串行化同一活动的并发生成，保证等锁放行后 `DELETE` 能看见上一事务提交的记录，避免两个写入方同时 `DELETE` 未命中后 `INSERT` 触发主键冲突，并在同一次资格读取上同时计算结果与资格指纹；`RecommendationService.read` 在只读 `REPEATABLE_READ` 事务中查询主表与两张子表，保证成员始终读到一份完整一致的结果。
+`RecommendationService.select` 在 `READ_COMMITTED` 事务内锁定活动行，同一活动的并发生成依次完成。读取评分时限定本次已经取得的成员 ID，期间新加入的成员从下次生成开始参与计算。结果与指纹使用同一次资格查询。`RecommendationService.read` 通过只读 `REPEATABLE_READ` 事务读取生成结果和两张明细表，按生成时的版本顺序与业务原因顺序返回。

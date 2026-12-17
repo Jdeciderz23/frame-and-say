@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { AlbumRequestError, albumError, type AlbumPhoto } from '../api/album'
 import { readPreference, savePreference, type Preference } from '../api/preference'
+import { shouldRestorePreferenceFocus } from './preferenceFocus'
 
 const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string }>()
-const emit = defineEmits<{ refresh: [] }>()
+const emit = defineEmits<{ refresh: []; saved: []; uncertain: [] }>()
 const controller = new AbortController()
-onUnmounted(() => controller.abort())
 
 const options = [
   { value: 1, label: '1 喜欢' },
@@ -15,6 +15,7 @@ const options = [
 ] as const
 const current = ref<Preference | null>(null)
 const open = ref(false)
+const section = ref<HTMLElement>()
 const trigger = ref<HTMLButtonElement>()
 const loaded = ref(false)
 const loading = ref(false)
@@ -22,6 +23,12 @@ const saving = ref(false)
 const error = ref('')
 const saved = ref(false)
 const stale = ref(false)
+
+onBeforeUnmount(() => {
+  // 取消浏览器等待并不能撤销已经落库的评分。
+  if (saving.value) emit('uncertain')
+  controller.abort()
+})
 
 function handleError(cause: unknown) {
   if (controller.signal.aborted) return
@@ -50,41 +57,56 @@ async function loadPreference() {
   }
 }
 
-async function closePanel() {
+async function closePanel(forceRestore = true, hadPanelFocus = false) {
   if (saving.value) return
+  const active = document.activeElement
+  const shouldRestore = shouldRestorePreferenceFocus(
+    hadPanelFocus,
+    {
+      panelContainsActive: Boolean(section.value?.contains(active)),
+      activeIsBody: active === document.body || active === null,
+      documentHasFocus: document.hasFocus(),
+    },
+    forceRestore,
+  )
   open.value = false
   await nextTick()
-  if (!controller.signal.aborted) trigger.value?.focus()
+  if (shouldRestore && !controller.signal.aborted) trigger.value?.focus()
 }
 
 async function submit(value: Preference) {
   if (!loaded.value || saving.value) return
   if (value === current.value) {
-    await closePanel()
+    await closePanel(true)
     return
   }
+  const hadPanelFocus = Boolean(section.value?.contains(document.activeElement))
   saving.value = true
   error.value = ''
   saved.value = false
   try {
     await savePreference(props.eventId, props.photo, props.token, value, controller.signal)
+    if (controller.signal.aborted) return
     current.value = value
     saved.value = true
+    emit('saved')
   } catch (cause) {
+    if (controller.signal.aborted) return
     handleError(cause)
+    if (!(cause instanceof AlbumRequestError) || cause.status >= 500 || cause.status === 409) emit('uncertain')
   } finally {
     saving.value = false
   }
-  if (saved.value && !controller.signal.aborted) await closePanel()
+  if (saved.value && !controller.signal.aborted) await closePanel(false, hadPanelFocus)
 }
 
 void loadPreference()
 </script>
 
 <template>
-  <section class="preference" aria-labelledby="preference-trigger" @keydown.esc="open && closePanel()">
+  <section ref="section" class="preference" aria-labelledby="preference-trigger" @keydown.esc="open && closePanel(true)">
     <button id="preference-trigger" ref="trigger" class="button secondary" type="button" :aria-expanded="open"
-      aria-controls="preference-panel" :disabled="saving" @click="open ? closePanel() : open = true">评价</button>
+      aria-controls="preference-panel" :disabled="saving" @click="open ? closePanel(true) : open = true">评价</button>
     <p v-if="loaded" role="status" class="muted">
       {{ saved ? '评分已保存。' : '' }}{{ current === null ? '当前未评分。' : `当前评分 ${current}。` }}
     </p>
@@ -109,8 +131,8 @@ void loadPreference()
 <style scoped>
 .preference { display: grid; gap: 8px; align-content: start; }
 .preference > p, .preference-panel > p { font-size: .875rem; }
-.preference-panel { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--viewer-surface); }
+.preference-panel { display: grid; gap: var(--spacing-2); padding: var(--spacing-3); border-radius: var(--radius-element); background: var(--color-background-muted); }
 .rating-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.rating-options button { min-height: 44px; padding-inline: 12px; }
+.rating-options button { min-height: 44px; padding-inline: 12px; background: var(--color-background-card); border-color: var(--color-border-control); }
 .rating-options button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--accent); }
 </style>

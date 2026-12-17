@@ -1,5 +1,7 @@
 # 需求追溯矩阵
 
+供第 5 课使用的追溯矩阵 v1 覆盖 24 条功能需求、4 条质量需求和 24 个用例。评分、按用途分享、推荐和导出四条路径可逐一核对图源与测试。[课堂走查](design/analysis-walkthrough.md)
+
 从需求 ID 可进入 SRS 的验收场景，再按用例编号找到分析模型元素。表中未另附图名的领域类和操作均见[相册分析类图](../models/album-analysis.mmd)。里程碑表示目标增量。已完成的验收可在下方实测记录或对应 Issue 查阅。
 
 | 需求及验收 | 涉及用例 | 分析模型元素 | GitHub 故事 | 负责人 | 增量 |
@@ -14,7 +16,7 @@
 | [US-08](11-srs.md#us-08) | [UC-15](11-srs.md#uc-15) | [UC-15 顺序图](../models/recommendation-sequence.mmd)读取资格和评分，返回推荐组合 | [#35 获得符合用途的推荐组合](https://github.com/Jdeciderz23/frame-and-say/issues/35) | `toepyue` | [3](https://github.com/Jdeciderz23/frame-and-say/milestone/3) |
 | [US-09](11-srs.md#us-09) | [UC-20](11-srs.md#uc-20) | 照片保留多个版本。[状态图](../models/consent-state.mmd)使旧决定失效，在新版已确认名单中开启新实例 | [#40 对新版本重新确认](https://github.com/Jdeciderz23/frame-and-say/issues/40) | `lzndXJ` | [2](https://github.com/Jdeciderz23/frame-and-say/milestone/2) |
 | [US-10](11-srs.md#us-10) | [UC-22](11-srs.md#uc-22) | [UC-22 顺序图](../models/export-review-sequence.mmd)在打包前和发送前按最终清单逐项复核 | [#42 导出经过复核的照片](https://github.com/Jdeciderz23/frame-and-say/issues/42) | `zqjiejie` | [3](https://github.com/Jdeciderz23/frame-and-say/milestone/3) |
-| [US-11](11-srs.md#us-11) | [UC-01](11-srs.md#uc-01) | 用户账号验证身份。活动成员关系决定该账号在活动内的角色 | [#21 识别当前用户](https://github.com/Jdeciderz23/frame-and-say/issues/21) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
+| [US-11](11-srs.md#us-11) | [UC-01](11-srs.md#uc-01) | 用户账号验证身份。活动成员关系决定该账号在活动内的角色 | [#21 识别当前用户](https://github.com/Jdeciderz23/frame-and-say/issues/21) · [两账号登录与会话复验](design/oidc-login-validation.md) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-12](11-srs.md#us-12) | [UC-03](11-srs.md#uc-03) | 用户账号通过活动成员关系查找已加入的活动 | [#23 找回我加入的活动](https://github.com/Jdeciderz23/frame-and-say/issues/23) | `Jdeciderz23` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-13](11-srs.md#us-13) | [UC-04](11-srs.md#uc-04) | 活动调整目标张数。推荐组合记录本次请求张数 | [#24 调整活动选片目标](https://github.com/Jdeciderz23/frame-and-say/issues/24) | `Jdeciderz23` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-14](11-srs.md#us-14) | [UC-06](11-srs.md#uc-06) | 活动邀请领取加入，用户账号取得指定活动的成员关系 | [#26 接受活动邀请](https://github.com/Jdeciderz23/frame-and-say/issues/26) · [邀请验收](design/invitation-validation.md) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |

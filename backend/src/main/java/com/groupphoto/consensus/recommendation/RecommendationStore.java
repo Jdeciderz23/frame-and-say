@@ -4,6 +4,7 @@ import com.groupphoto.consensus.authorization.Publications.Purpose;
 import com.groupphoto.consensus.recommendation.SelectionResult.Metrics;
 import com.groupphoto.consensus.recommendation.SelectionResult.ReasonCode;
 import com.groupphoto.consensus.recommendation.SelectionResult.ReasonCount;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -73,12 +74,14 @@ class RecommendationStore {
                 SELECT photo_version_id FROM recommendation_selected_versions
                 WHERE event_id = :eventId AND purpose = :purpose ORDER BY sort_order
                 """).param("eventId", eventId).param("purpose", purpose.name()).query(String.class).list();
+        // 与 CandidateFilter 输出的原因顺序一致，避免数据库按字母排序改变成员读到的结果。
         List<ReasonCount> reasons = jdbc.sql("""
                 SELECT reason_code, photo_count FROM recommendation_reasons
-                WHERE event_id = :eventId AND purpose = :purpose ORDER BY reason_code
+                WHERE event_id = :eventId AND purpose = :purpose
                 """).param("eventId", eventId).param("purpose", purpose.name())
                 .query((row, index) -> new ReasonCount(ReasonCode.valueOf(row.getString("reason_code")),
-                        row.getInt("photo_count"))).list();
+                        row.getInt("photo_count"))).list().stream()
+                .sorted(Comparator.comparing(ReasonCount::code)).toList();
         var metrics = new Metrics(value.eligiblePhotoCount(), value.minimumMemberUtility(), value.totalMemberUtility());
         var result = new SelectionResult(purpose, selected, value.requestedCount(), value.complete(), reasons, metrics);
         return Optional.of(new StoredSelection(result, value.eligibilityFingerprint()));

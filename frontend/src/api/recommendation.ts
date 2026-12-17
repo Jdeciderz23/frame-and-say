@@ -15,8 +15,8 @@ export interface Recommendation {
     minimumMemberUtility?: number
     totalMemberUtility?: number
   }
-  /** 生成后授权或名单已变化时为 true，表示该结果可能已失效；生成接口固定为 false，只读接口按资格指纹判定。 */
-  stale?: boolean
+  /** 读取时按当前版本、名单修订和用途资格检查，生成接口固定返回 false。 */
+  stale: boolean
 }
 
 export async function recommendPhotos(eventId: string, token: string, count: number, purpose: Purpose,

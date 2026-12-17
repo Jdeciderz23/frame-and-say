@@ -3,9 +3,15 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { AlbumRequestError, albumError, type AlbumPhoto } from '../api/album'
 import { purposes, readShareProgress, type PhotoProgress, type Purpose } from '../api/consent'
 import { confirmSelection } from '../api/confirmedSelections'
+import type { Recommendation } from '../api/recommendation'
+import { progressMatchesSelection } from './usePhotoRecommendation'
 
 const props = defineProps<{ eventId: string; photos: AlbumPhoto[]; token: string }>()
-const emit = defineEmits<{ refresh: []; selectionsChanged: [] }>()
+const emit = defineEmits<{
+  refresh: []
+  selectionsChanged: []
+  progressLoaded: [purpose: Purpose, items: PhotoProgress[]]
+}>()
 const purpose = defineModel<Purpose>('purpose', { required: true })
 const requestCount = ref(0)
 const loading = ref(false)
@@ -18,7 +24,18 @@ const saving = ref(false)
 const message = ref('')
 const saveError = ref('')
 let submission: AbortController | undefined
+let pendingRead: AbortController | undefined
 onBeforeUnmount(() => submission?.abort())
+
+function onGenerated(selection: Recommendation) {
+  if (purpose.value !== selection.purpose) return
+  // 生成前开始的读取可能比新推荐更晚返回。只重读在途或已经不一致的进度。
+  if (pendingRead || (progress.value && !progressMatchesSelection(selection, progress.value))) {
+    pendingRead?.abort()
+    requestCount.value++
+  }
+}
+defineExpose({ onGenerated })
 
 const currentPhotos = computed(() => {
   const result = progress.value
@@ -65,27 +82,36 @@ async function confirm() {
   }
 }
 
-watch([purpose, requestCount], async ([currentPurpose], _, cleanup) => {
+watch([purpose, requestCount], async ([currentPurpose], [previousPurpose], cleanup) => {
   const controller = new AbortController()
+  pendingRead = controller
   cleanup(() => controller.abort())
   loading.value = true
-  selected.value = []
-  saveError.value = ''
-  message.value = ''
+  if (previousPurpose !== currentPurpose) {
+    selected.value = []
+    saveError.value = ''
+    message.value = ''
+  }
   error.value = ''
   progress.value = null
   try {
     const result = await readShareProgress(props.eventId, props.token, currentPurpose, controller.signal)
     if (!controller.signal.aborted) {
       progress.value = result
+      // 同用途重读保留仍然有效的勾选，失格、换版或换名单的条目必须重新选择。
+      selected.value = chosen.value.map(item => item.key)
       hasLoaded.value = true
+      emit('progressLoaded', currentPurpose, result)
     }
   } catch (cause) {
     if (controller.signal.aborted) return
     if (cause instanceof AlbumRequestError && cause.status === 403) forbidden.value = true
     else error.value = albumError(cause)
   } finally {
-    if (!controller.signal.aborted) loading.value = false
+    if (pendingRead === controller) {
+      pendingRead = undefined
+      loading.value = false
+    }
   }
 }, { immediate: true })
 </script>

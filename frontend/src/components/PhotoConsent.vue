@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { AlbumRequestError, albumError, type AlbumPhoto } from '../api/album'
 import { purposes, readConsent, saveConsent, type ConsentStatus, type Decision, type MyConsent, type Purpose } from '../api/consent'
 
 const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string }>()
-const emit = defineEmits<{ refresh: [] }>()
+const emit = defineEmits<{
+  refresh: []
+  saved: [purpose: Purpose]
+  uncertain: [purpose: Purpose]
+}>()
 const open = ref(false)
 const trigger = ref<HTMLButtonElement>()
 const purposeSelect = ref<HTMLSelectElement>()
@@ -26,7 +30,10 @@ const audiences: Record<Purpose, string> = {
 }
 
 const saveController = new AbortController()
-onUnmounted(() => saveController.abort())
+onBeforeUnmount(() => {
+  if (saving.value && consent.value) emit('uncertain', consent.value.purpose)
+  saveController.abort()
+})
 
 function closePanel() {
   if (saving.value) return
@@ -96,8 +103,13 @@ async function submit(event: SubmitEvent) {
     consent.value = { ...current, decision }
     selected.value = null
     saved.value = true
+    emit('saved', current.purpose)
   } catch (cause) {
-    if (!saveController.signal.aborted) handleError(cause, 'save')
+    if (!saveController.signal.aborted) {
+      handleError(cause, 'save')
+      const uncertain = !(cause instanceof AlbumRequestError) || cause.status >= 500 || cause.status === 409
+      if (uncertain) emit('uncertain', current.purpose)
+    }
   } finally {
     saving.value = false
     await nextTick()
@@ -116,6 +128,7 @@ async function submit(event: SubmitEvent) {
       {{ open ? '关闭分享决定' : '分享决定' }}
     </button>
     <div v-show="open" id="consent-panel" class="consent-panel">
+      <slot v-if="open" name="preview" />
       <label for="consent-purpose">分享用途</label>
       <select id="consent-purpose" ref="purposeSelect" v-model="purpose" :disabled="saving || Boolean(conflict)">
         <option v-for="option in purposes" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -149,10 +162,12 @@ async function submit(event: SubmitEvent) {
 
 <style scoped>
 .consent { display: grid; gap: 8px; align-content: start; }
-.consent-panel { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--viewer-surface); }
+.consent-panel { display: grid; gap: var(--spacing-2); padding: var(--spacing-3); border-radius: var(--radius-element); background: var(--color-background-muted); }
+.consent-panel select { width: 100%; }
 .consent-panel > button { justify-self: start; }
 .consent form { display: grid; gap: 10px; justify-items: start; }
 .consent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.consent-actions .button.secondary { background: var(--color-background-card); border-color: var(--color-border-control); }
 .consent fieldset { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0; margin: 0; border: 0; }
 .consent fieldset label { display: inline-flex; gap: 5px; align-items: center; min-height: 44px; }
 .consent input { accent-color: var(--accent); }
