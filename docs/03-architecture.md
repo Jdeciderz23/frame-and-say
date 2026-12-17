@@ -2,7 +2,7 @@
 
 照有商量采用 Vue 3 + TypeScript 前端和 Spring Boot 3.5 模块化单体。五名成员按业务模块分工，后端编译目标为 Java 21。推荐算法和交付复核与业务代码一起部署。[ADR 001 · 后端部署边界](adr/001-modular-monolith.md) · [模块维护者](04-team-responsibilities.md) · [第 6 课走查](design/architecture-walkthrough.md)
 
-本轮设计以[同一场活动的七步验收](design/architecture-walkthrough.md#同一场活动的验收路径)串起四份分工。王子轩负责[观片和失败恢复](https://github.com/Jdeciderz23/frame-and-say/issues/100)，郭炫君核对[登录与授权](api/authorization-boundaries.md)，唐独彪验证[成员读取推荐](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7726935667)，周力扬维护[ER 图与迁移验收](https://github.com/Jdeciderz23/frame-and-say/pull/106)。下方原有 ER 图覆盖 V1–V9，身份映射已随 V10 合入，推荐表见 #96 的 V11。
+本轮设计以[同一场活动的七步验收](design/architecture-walkthrough.md#同一场活动的验收路径)串起四份分工。王子轩负责[观片和失败恢复](https://github.com/Jdeciderz23/frame-and-say/issues/100)，郭炫君核对[登录与授权](api/authorization-boundaries.md)，唐独彪验证[成员读取推荐](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7726935667)，周力扬维护[ER 图与迁移验收](https://github.com/Jdeciderz23/frame-and-say/pull/106)。下方 ER 图覆盖主线 Flyway V1–V11，包括 V10 的 OIDC 账号映射和 V11 的推荐结果三表。
 
 ## 系统架构
 
@@ -109,7 +109,7 @@ flowchart TB
 
 ## 数据实体与授权接口
 
-本节是数据库 ER 图的维护入口。主线使用 [Flyway V1–V9](../backend/src/main/resources/db/migration/)。图中带 `_V10`、`_V11` 的表对应尚待合入的迁移，后缀用于区分主线和候选结构。关系上的 `FK` 表示数据库外键，`应用` 表示按标识在应用层关联。连线样式表示父表主键是否构成子表主键的一部分，外键以关系标签为准。
+本节是数据库 ER 图的维护入口。本图对应主线 [Flyway V1–V11](../backend/src/main/resources/db/migration/)。表名后缀 `_V10` 和 `_V11` 标注引入该表的迁移版本。关系上的 `FK` 表示数据库外键，`应用` 表示按标识在应用层关联。连线样式表示父表主键是否构成子表主键的一部分，外键以关系标签为准。
 
 ```mermaid
 erDiagram
@@ -287,22 +287,22 @@ V4 的创建请求以操作者和请求键去重，并存原始输入以便重�
 
 ### 迁移升级核对
 
-| 版本 | 复核提交与状态 |
+| 版本 | 合入状态与说明 |
 |---|---|
-| V1–V9 | 主线 `9b0c701`，作为已安装数据库和旧版 API 的基线。 |
-| V10 `oidc_accounts` | [PR #98](https://github.com/Jdeciderz23/frame-and-say/pull/98) `a272e20`，待合入。新建正式账号表，已有活动、照片和演示成员无需回填。 |
-| V11 `recommendation_results` 及子表 | [PR #96](https://github.com/Jdeciderz23/frame-and-say/pull/96) `48c7b6a`，待合入。新建结果、所选版本和原因三张表。 |
+| V1–V9 | `9b0c701` 为下方 H2 实验使用的 V9 基线。 |
+| V10 `oidc_accounts` | [PR #98](https://github.com/Jdeciderz23/frame-and-say/pull/98) 已合入 `main`（`bc31b57`）。新建正式账号表，已有活动、照片和演示成员无需回填。 |
+| V11 `recommendation_results` 及子表 | [PR #96](https://github.com/Jdeciderz23/frame-and-say/pull/96) 已合入 `main`（`c9e146b`）。新建结果、所选版本和原因三张表。 |
 
-已有库先应用 V10 再应用 V11，也可在同一发布中按版本顺序应用。全新库按 V1–V11 初始化。Flyway 默认关闭乱序迁移，发布前检查包内同时具备所需的前序版本与原有迁移文件。合入后以最终主线打包，再在项目的 MySQL 8.4 Compose 环境复验空库初始化和保留数据升级。 [Flyway 的乱序迁移设置](https://documentation.red-gate.com/flyway/reference/configuration/flyway-namespace/flyway-out-of-order-setting)
+已有库先应用 V10 再应用 V11，也可在同一发布中按版本顺序应用。全新库按 V1–V11 初始化。Flyway 默认关闭乱序迁移，发布前检查包内同时具备所需的前序版本与原有迁移文件。当前主线已包含 V1–V11，仍需用该主线的构建产物在 MySQL 8.4 Compose 环境复验空库初始化和保留数据升级。 [Flyway 的乱序迁移设置](https://documentation.red-gate.com/flyway/reference/configuration/flyway-namespace/flyway-out-of-order-setting)
 
-**2026-12-17 迁移复测**　Windows、Java 21、Flyway 11.7.2，使用 H2 2.3.232 文件库及 `MODE=MySQL`。以 `9b0c701` 的 `demo` 应用验证旧接口。保留包内的 `classpath:db/migration`，通过额外的 Flyway `filesystem:` 位置加入上表两份 PR 的原始 SQL。以下结果覆盖候选迁移与旧接口的兼容性。
+**2026-12-17 迁移复测**　Windows、Java 21、Flyway 11.7.2，使用 H2 2.3.232 文件库及 `MODE=MySQL`。以 `9b0c701` 的 `demo` 应用验证旧接口。保留包内的 `classpath:db/migration`，通过额外的 Flyway `filesystem:` 位置加入 #98 的 `a272e20` 和 #96 的 `48c7b6a` 所含原始 SQL。以下结果记录这两份迁移与 V9 应用接口在 H2 中的兼容性。
 
 | 场景 | 实测结果 |
 |---|---|
 | 已有数据升级 | 先在 V9 通过 API 创建目标为 3 的活动、成员、照片和首版。保留数据库文件和私有图片目录，依次加入 V10、V11 并重启。每步均通过就绪探针，活动列表、照片列表和版本历史响应保持一致，缩略图响应及磁盘原图的 SHA-256 与升级前一致，匿名读取缩略图仍返回 `401`。V1–V9 的已安装校验和保持一致，新表存在。 |
 | 空库初始化 | 同时提供 V10、V11 后，以全新的 H2 文件启动。Flyway 依序成功安装 V1–V11，新增四张表存在，就绪探针正常，活动列表为空。 |
 
-唐独彪在 #96 的集成验证另覆盖 V11 主键、用途限制、复合外键和级联删除。最终主线与 MySQL Compose 的组合结果待合入后复验。 [#102 迁移核对记录](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7726935667)
+#96 的升级集成测试在 V11 验证了三项行为。写入非法用途会被拒绝，推荐主表引用不存在的活动会被拒绝，删除推荐主表记录会级联清除所选版本和推荐原因两个子表中的对应记录。 [集成测试断言](https://github.com/Jdeciderz23/frame-and-say/blob/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9/backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java#L341-L365) [#102 迁移核对记录](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7726935667)
 
 ### 接口走查
 
