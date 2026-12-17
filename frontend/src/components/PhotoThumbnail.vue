@@ -89,4 +89,14 @@ watch([
 .thumbnail-strip { min-height: 0; aspect-ratio: 4 / 3; }
 .thumbnail-context { min-height: 0; aspect-ratio: 3 / 2; }
 .thumbnail-message { display: grid; justify-items: center; gap: 8px; padding: 8px; }
+.retry {
+  background: var(--color-background-selected);
+  border-color: var(--color-border-control);
+  color: var(--color-text-selected);
+}
+.retry:hover:not(:disabled) {
+  background: var(--color-action);
+  border-color: var(--color-action);
+  color: var(--color-on-action);
+}
 </style>

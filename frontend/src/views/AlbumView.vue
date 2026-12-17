@@ -16,6 +16,7 @@ import EventShareProgress from '../components/EventShareProgress.vue'
 import ConfirmedSelections from '../components/ConfirmedSelections.vue'
 import PhotoUploadForm from '../components/PhotoUploadForm.vue'
 import PhotoRecommendation from '../components/PhotoRecommendation.vue'
+import type { RecommendationInvalidation } from '../components/usePhotoRecommendation'
 import EventInvitations from '../components/EventInvitations.vue'
 import WorkspaceIcon from '../components/WorkspaceIcon.vue'
 import BrowserLogin from '../components/BrowserLogin.vue'
@@ -52,6 +53,14 @@ function editorFor(item: AlbumEvent) {
 
 const progressPurpose = ref<Purpose>('INTERNAL_SHARE')
 const selectionsRevision = ref(0)
+const recommendationInvalidation = ref<RecommendationInvalidation>()
+let recommendationRevision = 0
+function invalidateRecommendation(purpose?: Purpose) {
+  recommendationInvalidation.value = { revision: ++recommendationRevision, purpose }
+}
+function photoListSignature(list: AlbumPhoto[]) {
+  return list.map(item => `${item.photoId}:${item.photoVersionId}:${item.subjectRevision ?? ''}`).join('|')
+}
 const resolvingVersion = ref(false)
 const versionLinkError = ref('')
 const versionLinkRetry = ref(0)
@@ -211,6 +220,7 @@ function selectVersion(versionId: string) {
 function updatePhotoVersion(photo: AlbumPhoto) {
   if (activePhoto.value?.photoId === photo.photoId) {
     photos.value = photos.value.map(item => item.photoId === photo.photoId ? photo : item)
+    invalidateRecommendation()
   }
 }
 
@@ -267,9 +277,13 @@ async function refreshPhotos() {
   photosRequest = controller
 
   try {
+    const previousSignature = photos.value.length ? photoListSignature(photos.value) : ''
     const result = await listPhotos(currentEvent.id, currentToken, controller.signal)
     if (controller.signal.aborted) return false
     photos.value = result
+    if (previousSignature && photoListSignature(result) !== previousSignature) {
+      invalidateRecommendation()
+    }
     if (consentRefreshPath === route.fullPath) {
       consentRefreshPath = undefined
       const current = activePhoto.value
@@ -293,6 +307,11 @@ async function refreshPhotos() {
 function refreshConsentPhoto() {
   consentRefreshPath = route.fullPath
   return refreshPhotos()
+}
+
+function handlePhotoUploaded() {
+  invalidateRecommendation()
+  void refreshPhotos()
 }
 
 watch([activeId, event], (_, __, cleanup) => {
@@ -482,9 +501,10 @@ watch([activeId, event], (_, __, cleanup) => {
             <template #default="{ photo }">
               <h3 class="inspector-heading">我的评价与分享</h3>
               <div class="viewer-actions">
-                <PhotoPreference :key="`preference-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto" />
+                <PhotoPreference :key="`preference-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token"
+                  @refresh="refreshConsentPhoto" @saved="invalidateRecommendation()" />
                 <PhotoConsent :key="`consent-${photo.photoVersionId}-${photo.subjectRevision}`"
-                  :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto">
+                  :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto" @saved="invalidateRecommendation">
                   <template #preview>
                     <div class="consent-photo-context">
                       <PhotoThumbnail :event-id="event.id" :photo="photo" :token="token"
@@ -527,9 +547,9 @@ watch([activeId, event], (_, __, cleanup) => {
       <div v-show="!activePhoto" class="album-tools">
         <SelectionTarget :key="'target-' + event.id" :event="event" :editor="editorFor(event)" />
         <PhotoRecommendation v-if="event.memberRole === 'ORGANIZER'" id="album-recommendation" tabindex="-1" :key="'recommendation-' + event.id"
-          :event="event" :token="token" :photos="photos" />
+          :event="event" :token="token" :photos="photos" :invalidation="recommendationInvalidation" />
         <PhotoUploadForm id="album-upload-section" tabindex="-1" :key="event.id" :event-id="event.id" :token="token"
-          :refresh-photos="refreshPhotos" @uploaded="refreshPhotos" />
+          :refresh-photos="refreshPhotos" @uploaded="handlePhotoUploaded" />
         <template v-if="!photosLoading && !photosError && !activePhoto">
           <EventShareProgress v-if="event.memberRole === 'ORGANIZER'" v-model:purpose="progressPurpose" :key="event.id"
             :event-id="event.id" :photos="photos" :token="token" @refresh="refreshPhotos"

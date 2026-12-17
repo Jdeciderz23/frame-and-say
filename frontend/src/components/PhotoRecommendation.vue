@@ -1,20 +1,28 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
-import { albumError, type AlbumEvent, type AlbumPhoto } from '../api/album'
+import { computed, onUnmounted, watch } from 'vue'
+import type { AlbumEvent, AlbumPhoto } from '../api/album'
 import { purposes, type Purpose } from '../api/consent'
-import { recommendPhotos, type Recommendation } from '../api/recommendation'
+import { usePhotoRecommendation, type RecommendationInvalidation } from './usePhotoRecommendation'
 
-const props = defineProps<{ event: AlbumEvent; token: string; photos: AlbumPhoto[] }>()
-const count = ref<number | ''>(props.event.desiredPhotoCount ?? '')
-const purpose = ref<Purpose>('INTERNAL_SHARE')
-const result = ref<Recommendation>()
-const error = ref('')
-const loading = ref(false)
-const controller = new AbortController()
-onUnmounted(() => controller.abort())
+const props = defineProps<{
+  event: AlbumEvent
+  token: string
+  photos: AlbumPhoto[]
+  invalidation?: RecommendationInvalidation
+}>()
+const { count, purpose, result, stale, error, loading, calculate, invalidate, abort } = usePhotoRecommendation(
+  () => props.event.id,
+  () => props.token,
+  props.event.desiredPhotoCount,
+)
+onUnmounted(abort)
 
 watch(() => props.event.desiredPhotoCount, (next, previous) => {
   if (count.value === (previous ?? '')) count.value = next ?? ''
+})
+
+watch(() => props.invalidation?.revision, () => {
+  invalidate(props.invalidation?.purpose)
 })
 
 const selected = computed(() => (result.value?.selectedPhotoVersionIds ?? []).map(version => {
@@ -30,25 +38,6 @@ const reasonLabels = {
 
 function purposeLabel(value: Purpose) {
   return purposes.find(option => option.value === value)?.label
-}
-
-async function calculate() {
-  if (loading.value) return
-  const target = count.value
-  if (typeof target !== 'number' || !Number.isInteger(target) || target < 1 || target > 100) {
-    error.value = '请输入 1–100 之间的整数。'
-    return
-  }
-  loading.value = true
-  error.value = ''
-  result.value = undefined
-  try {
-    result.value = await recommendPhotos(props.event.id, props.token, target, purpose.value, controller.signal)
-  } catch (cause) {
-    if (!controller.signal.aborted) error.value = albumError(cause)
-  } finally {
-    loading.value = false
-  }
 }
 </script>
 
@@ -68,10 +57,11 @@ async function calculate() {
           required :disabled="loading" @input="error = ''" />
       </div>
       <button class="button primary" type="submit" :disabled="loading">
-        {{ loading ? '正在计算…' : result ? '重新计算' : '生成推荐' }}
+        {{ loading ? '正在计算…' : result || stale ? '重新计算' : '生成推荐' }}
       </button>
     </form>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p>
+    <p v-else-if="stale" class="muted" role="status">照片、名单、评分或分享决定已更新，原推荐结果已失效，请重新计算。</p>
     <template v-if="result">
       <p role="status">{{ purposeLabel(result.purpose) }} · 目标 {{ result.requestedCount }} 张 · 选 {{ selected.length }} 张 · {{ result.complete ? '完整' : '数量不足' }}</p>
       <ul v-if="result.reasons.length" class="recommendation-reasons">

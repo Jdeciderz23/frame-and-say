@@ -2,9 +2,10 @@
 import { nextTick, onUnmounted, ref } from 'vue'
 import { AlbumRequestError, albumError, type AlbumPhoto } from '../api/album'
 import { readPreference, savePreference, type Preference } from '../api/preference'
+import { shouldRestorePreferenceFocus } from './preferenceFocus'
 
 const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string }>()
-const emit = defineEmits<{ refresh: [] }>()
+const emit = defineEmits<{ refresh: []; saved: [] }>()
 const controller = new AbortController()
 onUnmounted(() => controller.abort())
 
@@ -15,6 +16,7 @@ const options = [
 ] as const
 const current = ref<Preference | null>(null)
 const open = ref(false)
+const section = ref<HTMLElement>()
 const trigger = ref<HTMLButtonElement>()
 const loaded = ref(false)
 const loading = ref(false)
@@ -50,19 +52,30 @@ async function loadPreference() {
   }
 }
 
-async function closePanel() {
+async function closePanel(forceRestore = true, hadPanelFocus = false) {
   if (saving.value) return
+  const active = document.activeElement
+  const shouldRestore = shouldRestorePreferenceFocus(
+    hadPanelFocus,
+    {
+      panelContainsActive: Boolean(section.value?.contains(active)),
+      activeIsBody: active === document.body || active === null,
+      documentHasFocus: document.hasFocus(),
+    },
+    forceRestore,
+  )
   open.value = false
   await nextTick()
-  if (!controller.signal.aborted) trigger.value?.focus()
+  if (shouldRestore && !controller.signal.aborted) trigger.value?.focus()
 }
 
 async function submit(value: Preference) {
   if (!loaded.value || saving.value) return
   if (value === current.value) {
-    await closePanel()
+    await closePanel(true)
     return
   }
+  const hadPanelFocus = Boolean(section.value?.contains(document.activeElement))
   saving.value = true
   error.value = ''
   saved.value = false
@@ -70,21 +83,22 @@ async function submit(value: Preference) {
     await savePreference(props.eventId, props.photo, props.token, value, controller.signal)
     current.value = value
     saved.value = true
+    if (!controller.signal.aborted) emit('saved')
   } catch (cause) {
     handleError(cause)
   } finally {
     saving.value = false
   }
-  if (saved.value && !controller.signal.aborted) await closePanel()
+  if (saved.value && !controller.signal.aborted) await closePanel(false, hadPanelFocus)
 }
 
 void loadPreference()
 </script>
 
 <template>
-  <section class="preference" aria-labelledby="preference-trigger" @keydown.esc="open && closePanel()">
+  <section ref="section" class="preference" aria-labelledby="preference-trigger" @keydown.esc="open && closePanel(true)">
     <button id="preference-trigger" ref="trigger" class="button secondary" type="button" :aria-expanded="open"
-      aria-controls="preference-panel" :disabled="saving" @click="open ? closePanel() : open = true">评价</button>
+      aria-controls="preference-panel" :disabled="saving" @click="open ? closePanel(true) : open = true">评价</button>
     <p v-if="loaded" role="status" class="muted">
       {{ saved ? '评分已保存。' : '' }}{{ current === null ? '当前未评分。' : `当前评分 ${current}。` }}
     </p>

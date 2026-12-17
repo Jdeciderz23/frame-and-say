@@ -4,7 +4,7 @@ import { AlbumRequestError, albumError, type AlbumPhoto } from '../api/album'
 import { purposes, readConsent, saveConsent, type ConsentStatus, type Decision, type MyConsent, type Purpose } from '../api/consent'
 
 const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string }>()
-const emit = defineEmits<{ refresh: [] }>()
+const emit = defineEmits<{ refresh: []; saved: [purpose: Purpose] }>()
 const open = ref(false)
 const trigger = ref<HTMLButtonElement>()
 const purposeSelect = ref<HTMLSelectElement>()
@@ -96,6 +96,7 @@ async function submit(event: SubmitEvent) {
     consent.value = { ...current, decision }
     selected.value = null
     saved.value = true
+    emit('saved', current.purpose)
   } catch (cause) {
     if (!saveController.signal.aborted) handleError(cause, 'save')
   } finally {
