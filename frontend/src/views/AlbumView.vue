@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { albumError, listEventMembers, listEvents, listPhotos, localTokenKey, type AlbumEvent, type AlbumPhoto, type EventMember } from '../api/album'
+import { logoutBrowser, useBrowserSession } from '../api/browserSession'
 import type { Purpose } from '../api/consent'
 import { resolveVersion } from '../api/photoVersions'
 import PhotoThumbnail from '../components/PhotoThumbnail.vue'
@@ -17,10 +18,15 @@ import PhotoUploadForm from '../components/PhotoUploadForm.vue'
 import PhotoRecommendation from '../components/PhotoRecommendation.vue'
 import EventInvitations from '../components/EventInvitations.vue'
 import WorkspaceIcon from '../components/WorkspaceIcon.vue'
+import BrowserLogin from '../components/BrowserLogin.vue'
 
 const route = useRoute()
 const router = useRouter()
-const token = ref(sessionStorage.getItem(localTokenKey) ?? '')
+const browser = useBrowserSession()
+const demo = computed(() => browser.value?.oidcEnabled === false)
+const enteredDemoToken = ref(sessionStorage.getItem(localTokenKey) ?? '')
+const token = computed(() => demo.value ? enteredDemoToken.value : '')
+const activeId = computed(() => demo.value ? token.value : browser.value?.userId)
 const enteredToken = ref('')
 const events = ref<AlbumEvent[]>([])
 const photos = ref<AlbumPhoto[]>([])
@@ -67,26 +73,29 @@ const viewerStrip = useTemplateRef<HTMLUListElement>('viewerStrip')
 const inviteDialog = useTemplateRef<HTMLDialogElement>('inviteDialog')
 const inviteTrigger = useTemplateRef<HTMLButtonElement>('inviteTrigger')
 const inviteOpen = ref(false)
+const signingOut = ref(false)
+const signOutError = ref('')
 const isViewing = computed(() => Boolean(activePhoto.value && !photosLoading.value && !photosError.value))
 const photoCounter = computed(() => {
   const digits = Math.max(2, String(photos.value.length).length)
   return `${String(activePhotoNumber.value).padStart(digits, '0')} / ${String(photos.value.length).padStart(digits, '0')}`
 })
 
-watch([eventId, token], () => {
+watch([eventId, activeId], () => {
   inviteDialog.value?.close()
   inviteOpen.value = false
+  signOutError.value = ''
 })
 
-watch([event, token, membersRetry], async ([item, currentToken], _, cleanup) => {
+watch([event, activeId, membersRetry], async ([item, identity], _, cleanup) => {
   const request = new AbortController()
   cleanup(() => request.abort())
   members.value = []
   membersError.value = ''
-  membersLoading.value = Boolean(item && currentToken)
-  if (!item || !currentToken) return
+  membersLoading.value = Boolean(item && identity)
+  if (!item || !identity) return
   try {
-    const result = await listEventMembers(item.id, currentToken, request.signal)
+    const result = await listEventMembers(item.id, token.value, request.signal)
     if (!request.signal.aborted) members.value = result
   } catch (error) {
     if (!request.signal.aborted) membersError.value = albumError(error)
@@ -119,11 +128,11 @@ async function openAlbumTool(id: string) {
   section?.scrollIntoView({ block: 'start' })
 }
 
-watch([() => route.fullPath, token], () => {
+watch([() => route.fullPath, activeId], () => {
   consentRefreshPath = undefined
 }, { flush: 'sync' })
 
-watch(token, () => lastViewed.clear(), { flush: 'sync' })
+watch(activeId, () => lastViewed.clear(), { flush: 'sync' })
 watch([activePhoto, selectedVersionId], ([photo, version]) => {
   if (photo) lastViewed.set(eventId.value, { photo: photo.photoId, version: version || photo.photoVersionId })
 }, { flush: 'post' })
@@ -147,15 +156,32 @@ function connect() {
   const nextToken = enteredToken.value.trim()
   if (!nextToken) return
   sessionStorage.setItem(localTokenKey, nextToken)
-  token.value = nextToken
+  enteredDemoToken.value = nextToken
   enteredToken.value = ''
   eventsRetry.value++
 }
 
 function disconnect() {
   sessionStorage.removeItem(localTokenKey)
-  token.value = ''
+  enteredDemoToken.value = ''
   enteredToken.value = ''
+}
+
+async function signOut() {
+  if (demo.value) {
+    disconnect()
+    return
+  }
+  if (signingOut.value) return
+  signingOut.value = true
+  signOutError.value = ''
+  try {
+    await logoutBrowser()
+  } catch {
+    signOutError.value = '无法退出登录，请重试。'
+  } finally {
+    signingOut.value = false
+  }
 }
 
 function chooseEvent(eventId: string) {
@@ -188,18 +214,18 @@ function updatePhotoVersion(photo: AlbumPhoto) {
   }
 }
 
-watch([event, token, photosLoading, photosError, photoKey, versionKey, activePhoto, versionLinkRetry],
-  async ([currentEvent, currentToken, loading, loadError, id, explicitVersion, matched], _, cleanup) => {
+watch([event, activeId, photosLoading, photosError, photoKey, versionKey, activePhoto, versionLinkRetry],
+  async ([currentEvent, identity, loading, loadError, id, explicitVersion, matched], _, cleanup) => {
     const controller = new AbortController()
     cleanup(() => controller.abort())
     resolvingVersion.value = false
     versionLinkError.value = ''
-    if (!currentEvent || !currentToken || loading || loadError || !id || explicitVersion || matched?.photoId === id) return
+    if (!currentEvent || !identity || loading || loadError || !id || explicitVersion || matched?.photoId === id) return
 
     // Older album links put a version ID in "photo". Resolve historical IDs within this event.
     resolvingVersion.value = true
     try {
-      const photo = matched ?? (await resolveVersion(currentEvent.id, id, currentToken, controller.signal)).photo
+      const photo = matched ?? (await resolveVersion(currentEvent.id, id, token.value, controller.signal)).photo
       if (!controller.signal.aborted) {
         await router.replace({ query: { ...route.query, photo: photo.photoId, version: id } })
       }
@@ -210,18 +236,18 @@ watch([event, token, photosLoading, photosError, photoKey, versionKey, activePho
     }
   }, { immediate: true })
 
-watch([token, eventsRetry], async ([currentToken], _, cleanup) => {
+watch([activeId, eventsRetry], async ([identity], _, cleanup) => {
   const controller = new AbortController()
   targetSession = controller
   targetEditors.clear()
   cleanup(() => controller.abort())
   events.value = []
   eventsError.value = ''
-  eventsLoading.value = Boolean(currentToken)
-  if (!currentToken) return
+  eventsLoading.value = Boolean(identity)
+  if (!identity) return
 
   try {
-    const result = await listEvents(currentToken, controller.signal)
+    const result = await listEvents(token.value, controller.signal)
     if (!controller.signal.aborted) events.value = result
   } catch (error) {
     if (!controller.signal.aborted) eventsError.value = albumError(error)
@@ -235,8 +261,8 @@ async function refreshPhotos() {
   const currentToken = token.value
   const currentEvent = event.value
   photosError.value = ''
-  photosLoading.value = Boolean(currentToken && currentEvent)
-  if (!currentToken || !currentEvent) return false
+  photosLoading.value = Boolean(activeId.value && currentEvent)
+  if (!activeId.value || !currentEvent) return false
   const controller = new AbortController()
   photosRequest = controller
 
@@ -269,7 +295,7 @@ function refreshConsentPhoto() {
   return refreshPhotos()
 }
 
-watch([token, event], (_, __, cleanup) => {
+watch([activeId, event], (_, __, cleanup) => {
   cleanup(() => photosRequest?.abort())
   photos.value = []
   progressPurpose.value = 'INTERNAL_SHARE'
@@ -282,7 +308,8 @@ watch([token, event], (_, __, cleanup) => {
     <div v-if="!event" class="page-width is-compact">
       <header class="page-heading"><h1>活动相册</h1></header>
       <div class="surface-panel form-stack">
-        <form v-if="!token || eventsError" class="form-stack" @submit.prevent="connect">
+        <BrowserLogin v-if="!demo" />
+        <form v-else-if="!token || eventsError" class="form-stack" @submit.prevent="connect">
           <label for="album-token">本机联调令牌</label>
           <p id="album-token-help" class="muted">仅用于合成数据联调。关闭标签页后需重新连接。</p>
           <input id="album-token" v-model="enteredToken" type="password" autocomplete="off" required aria-describedby="album-token-help" />
@@ -293,7 +320,7 @@ watch([token, event], (_, __, cleanup) => {
           <p class="error-message" role="alert">{{ eventsError }}</p>
           <button class="button secondary" type="button" @click="eventsRetry++">重试活动列表</button>
         </template>
-        <p v-else-if="token && !events.length" class="muted">当前身份没有可访问的活动。</p>
+        <p v-else-if="activeId && !events.length" class="muted">当前身份没有可访问的活动。</p>
         <template v-else-if="events.length">
           <label for="album-event">活动</label>
           <select id="album-event" value="" @change="chooseEvent(($event.target as HTMLSelectElement).value)">
@@ -301,8 +328,8 @@ watch([token, event], (_, __, cleanup) => {
             <option v-for="item in events" :key="item.id" :value="item.id">{{ item.name }}</option>
           </select>
         </template>
-        <p v-if="eventId && token && !eventsLoading && !eventsError" role="status">当前身份无法访问链接中的活动。</p>
-        <button v-if="token" type="button" class="button secondary" @click="disconnect">断开联调身份</button>
+        <p v-if="eventId && activeId && !eventsLoading && !eventsError" role="status">当前身份无法访问链接中的活动。</p>
+        <button v-if="demo && token" type="button" class="button secondary" @click="disconnect">断开联调身份</button>
       </div>
     </div>
 
@@ -331,7 +358,8 @@ watch([token, event], (_, __, cleanup) => {
           aria-label="邀请协作" aria-haspopup="dialog" type="button" @click="showInvites">
           <WorkspaceIcon name="members" /> <span>邀请协作</span>
         </button>
-        <button class="workspace-icon-button" aria-label="断开联调身份" title="断开联调身份" type="button" @click="disconnect">
+        <button class="workspace-icon-button" :aria-label="demo ? '断开联调身份' : '退出登录'" :title="demo ? '断开联调身份' : '退出登录'"
+          :disabled="signingOut" type="button" @click="signOut">
           <WorkspaceIcon name="signOut" />
         </button>
       </div>
@@ -389,6 +417,7 @@ watch([token, event], (_, __, cleanup) => {
     </nav>
 
     <section v-if="event" class="event-album" :aria-label="event.name">
+      <p v-if="signOutError" class="error-message" role="alert">{{ signOutError }}</p>
       <p v-if="photosLoading" role="status">正在加载照片…</p>
       <div v-else-if="photosError">
         <p class="error-message" role="alert">{{ photosError }}</p>
