@@ -110,9 +110,50 @@ Windows 上以 Chromium 模拟 375×667、DPR 2，通过真实 Vite 代理访问
 | 桌面工作台 | Chromium 1586×992，使用 Vite 与 Java 21/H2。三栏、缩放与恢复适应、前后切图、键盘换页签、历史版本刷新、邀请弹窗和关闭回焦均通过。1080 px 宽时无整页横向溢出。 |
 | 手机观片 | Chromium 375×667、DPR 2，封面到深色观片、缩略图高亮、换图换版和空相册提示通过。刷新读回 `0 / ALLOW / DENY`，关闭、取消和 Esc 产生 0 次授权写入。预览 `503`、名单修订 `409` 的恢复已验证。 |
 | 推荐回归 | 选 2 张、缺 1 张、授权受限 2 张，最低成员效用 1、总效用 2。把本次目标改成 2 后重算，同一组合显示为完整。 |
-| 前端构建 | 在 `frontend` 执行 `pnpm run build` 及 `pnpm test`，类型检查、生产构建和 61 项测试通过。 |
+| 前端构建 | 在 `frontend` 执行 `pnpm run build` 及 `pnpm test`，类型检查、生产构建和 64 项测试通过。 |
 | 12 月 17 日复审回归 | Chromium 375×667（DPR 2）+ Spring Boot demo/H2：在系统浅色与深色主题下，手机观片页均保持深色背景（`#141a24` / 预览框 `#11161c` / 详情区 `#1b2431`），标题、评价、分享与缩略图 `503` 重试按钮对比度均 ≥ 8.9∶1，文档宽度 375 px 无横向溢出。双账号（A/B）撤回许可返回相册后通过只读 `GET /consent-progress` 使旧推荐失效（0 次自动 `POST /selections`）；延迟 1.3 s 保存授权期间返回相册时保守隐藏旧推荐并提示核对（0 次自动重发 `PUT`）。 |
 
 桌面截图中的海岸照片由 ImageGen 生成为本地演示数据。手机截图已更新至本次深色观片样式，使用此前的合成夹具。
 
 [桌面 1586×992](assets/workspace-desktop.png) · [手机 375×667](assets/workspace-mobile.png) · [手机公开确认](assets/workspace-mobile-consent.png)
+
+<a id="week6-viewer-contract"></a>
+
+## 第六周观片页交互与接口对照及回归验收
+
+对应 [#100](https://github.com/Jdeciderz23/frame-and-say/issues/100)，承接 [#73](https://github.com/Jdeciderz23/frame-and-say/issues/73) 与 [#99](https://github.com/Jdeciderz23/frame-and-say/issues/99)，前端改动继续提交在 [PR #93](https://github.com/Jdeciderz23/frame-and-say/pull/93)。本节仅维护**发起人侧交互**与**页面接口对照**；普通成员只读查看推荐与只读刷新由 [#96](https://github.com/Jdeciderz23/frame-and-say/pull/96) 和 [#102](https://github.com/Jdeciderz23/frame-and-say/issues/102) 承接。
+
+### 课堂用观片页交互与接口对照表
+
+| 操作 | 调用接口 | 成功表现 | 失败与恢复 |
+| --- | --- | --- | --- |
+| 打开带参相册链接并登录回跳 | `GET /api/auth/session` → 跳转 `/oauth2/authorization/frame` → 回调 `/events?login=ok` 后由前端跳回原地址 | 登录前在 `sessionStorage` 保留 `/album?event=...&photo=...&version=...`；回调成功后自动回到原活动与原照片版本，并加载 `GET /api/events`、`GET /api/events/{eventId}/photos` 与 `GET /api/events/{eventId}/members`。 | 回调失败跳转 `/events?login=failed`，提示「登录未完成，请重新登录」并保留原返回地址；重试成功后仍回到原活动。会话失效收到 `401` 时清空浏览器会话、保留当前 URL 供重新登录。 |
+| 退出登录 | `POST /api/auth/logout`（带应用会话 Cookie 与 `X-CSRF-TOKEN`） | 返回 `204`，清空本地会话状态，退回未登录入口并保留原活动 URL。 | 退出失败时在页面提示「无法退出登录，请重试」，保留当前页面不丢状态。 |
+| 加载封面与深色观片大图 | `GET /api/events/{eventId}/photos/{photoId}/versions/{photoVersionId}/thumbnail` | 返回受保护的 320 px 缩略图二进制流（`Cache-Control: no-store`）。手机宽度（`< 760 CSS px`）在浅色与深色系统下均固定深色背景（`#141a24`）与深色预览框（`#11161c`），当前缩略图高亮跟随。 | 匿名 `401`、非成员 `403`、资源不存在 `404`。图片读取失败（如 `503`）时原地显示「照片预览加载失败。」与高对比度「重试缩略图」按钮（对比度 ≥ 8.91∶1），点击后重新拉取该版本缩略图。 |
+| 读取与提交个人评分（`+1 / 0 / -1`） | `GET /api/events/{eventId}/photos/{photoId}/preferences/me?photoVersionId=...`；保存：`PUT /api/events/{eventId}/photos/{photoId}/preferences/me`（体：`{ photoVersionId, value }`） | 首次保持未评价；选「0 一般」保存返回 `204`，刷新读回 `0`。慢请求返回时保留用户已移走的焦点（如移到「分享决定」）；主动按 `Esc` 收起面板后回焦「评价」入口。 | 照片已升版返回 `409` 时提示「照片版本已更新」并给出「刷新相册」入口；网络或读失败给出「重试读取评分」。 |
+| 读取与提交分用途分享决定（允许／拒绝／撤回） | `GET /api/events/{eventId}/photos/{photoId}/consents/me?photoVersionId=...&purpose=...`；保存：`PUT /api/events/{eventId}/photos/{photoId}/consents/me`（体：`{ photoVersionId, subjectRevision, purpose, decision }`） | 群内分享（`INTERNAL_SHARE`）与公开发布（`PUBLIC_POST`）独立读取与保存（`204`），刷新读回各自状态；未确认前点击取消、关闭或按 `Esc` 产生 `0` 次 `PUT` 写入并回焦入口。 | 名单修订或照片版本变化返回 `409` 时清空未保存勾选、提示刷新，点击「刷新照片和名单状态」拉取最新修订与 `PENDING` 状态后显式重选；非当前出镜本人返回 `403` 提示无权提交。 |
+| 核对或修改出镜名单／上传新版本 | 名单：`GET /PUT .../versions/{photoVersionId}/subjects`；版本：`GET /POST .../photos/{photoId}/versions` | 发起人变更名单或上传新版本后，通知相册更新版本快照并使既有推荐失效。 | 旧修订或旧基准版本返回 `409`，提示刷新照片与版本列表后重新核对。 |
+| 发起人生成推荐与失效核对 | 生成／重算：`POST /api/events/{eventId}/selections`（体：`{ count, purpose }`）；返回列表核对：`GET /api/events/{eventId}/consent-progress?purpose=...` | 展示目标张数、实际入选张数、完整／数量不足原因及效用指标。发起人本人撤回同用途许可、其他成员撤回许可后发起人返回列表、或授权提交尚未收到响应即离开观片页时，旧推荐均被隐藏并提示核对或重新计算；**绝不自动 `POST` 重算，也绝不自动重发 `PUT` 授权**。 | 目标张数非 `1–100` 整数时本地拦截；返回列表只读核对 `GET /consent-progress` 暂时失败时提示无法核对但不自动 `POST`；用户点击「重新计算」后按最新资格重新生成。 |
+
+### 12 月 17 日 375×667 全链路与三项复审回归实测
+
+使用 Windows 11、Chrome（无头 375×667、DPR 2）、真实 Java 21 / H2 后端与 `frontend/dist` 生产构建，复用 [#74](https://github.com/Jdeciderz23/frame-and-say/issues/74) 合成活动夹具与双账号回归夹具验证：
+
+| 检查项 | 实测结果 |
+| --- | --- |
+| 浅色与深色系统下的手机深色观片 | 系统 `light` 与 `dark` 两种配色下，375×667 观片页外层背景均为 `#141a24`、预览相框均为 `#11161c`、文字为 `#eef2f8`，文档宽度等于视口宽度 `375 px`（无横向溢出）。验收截图已更新为本次浅色系统下的深色观片实拍：[手机 375×667](assets/workspace-mobile.png) · [手机公开确认](assets/workspace-mobile-consent.png)。 |
+| 封面与观片页缩略图 503 重试对比度 | 浅色系统封面重试按钮 `#14396e` / `#dceafe` 对比度 **9.37∶1**；深色系统封面与双系统观片页重试按钮 `#d8eaff` / `#253d62` 对比度 **8.91∶1**；观片页失败提示 `#aebdce` / `#11161c` 对比度 **9.49∶1**，均高于 4.5∶1。解除 503 点击重试后图片正常解码。 |
+| 评分 0、慢评分焦点与 Esc 回焦 | 延迟 `PUT .../preferences/me` 500 ms 期间将焦点移至「分享决定」，保存完成后焦点仍停留在 `#consent-trigger`；打开评价面板按 `Esc` 收起后焦点准确回到 `#preference-trigger`。刷新读回 `0 / ALLOW / DENY`，取消／关闭／`Esc` 产生 `0` 次额外授权 `PUT`，名单更新 `409` 刷新后恢复为 `待确认`。 |
+| #99 双账号路径（其他成员 B 撤回许可） | 仅 B 出镜的合照由 B 允许群内分享，A 生成 `1/1 完整` 并打开入选照片；B 改为拒绝并保存后，A 点击「返回照片列表」。浏览器仅发出只读 `GET .../consent-progress?purpose=INTERNAL_SHARE`（**`0` 次自动 `POST /selections`**），页面立即隐藏旧的「选 1 张 · 完整」并提示失格重算；A 手动点击「重新计算」后变为 `0/1 数量不足`。 |
+| 发起人本人撤回（正常保存 + 延迟 1.3 s 离页） | 正常等待 `204` 返回后离开，旧推荐立即失效并重算为 `0/1`。将 `PUT .../consents/me` 的 `204` 响应送达浏览器延后 1.3 s，在「正在保存…」时点击「返回照片列表」：浏览器中止等待且仅发出 `1` 次 `PUT`（不重发授权），列表页保守隐藏旧推荐并提示核对授权状态；查询服务端确认 `DENY` 已落库。 |
+| 登录后返回原活动（对齐 #101） | 未登录访问 `/album?event=...&photo=...&version=...` 显示登录入口；首次回调失败跳 `/events?login=failed` 时提示错误并保留 `sessionStorage` 原地址；重试成功跳 `/events?login=ok` 后自动回到同一活动、照片和版本。点击退出登录携带 `X-CSRF-TOKEN` 调用 `POST /api/auth/logout`，退出后保留原相册 URL 便于直接重新登录。 |
+
+### 提供给 #102 / #96 的复测说明（发起人生成 vs 普通成员只读）
+
+供唐独彪复测时按以下两条路径核对：
+
+1. **发起人生成与重算路径（本 PR #93 负责维护）**：
+   - 入口：以活动 `ORGANIZER` 身份打开 `/album?event={eventId}`，在「推荐选片」卡片选择分享用途与本次目标张数，调用 `POST /api/events/{eventId}/selections` 生成或重算。
+   - 失效与恢复边界：从推荐卡片进入观片页修改评分、分享决定、名单或版本，或其他成员在另一会话撤回许可后返回列表，仅通过本地状态或只读 `GET /api/events/{eventId}/consent-progress?purpose=...` 隐藏旧结果并提示重算，不自动发起 `POST /selections`。
+2. **普通成员只读路径（由 #96 / #102 承接）**：
+   - 入口：以活动 `PARTICIPANT` 身份打开同一活动 `/album?event={eventId}`。本分支在 `AlbumView.vue` 中仅向 `ORGANIZER` 挂载发起人生成卡片（`v-if="event.memberRole === 'ORGANIZER'"`），不发起推荐写入请求；普通成员只读查看既有推荐理由与失效刷新在 #96 同步本分支改动后统一复测。
