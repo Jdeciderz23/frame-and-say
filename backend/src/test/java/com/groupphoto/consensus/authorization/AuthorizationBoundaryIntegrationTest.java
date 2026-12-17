@@ -182,6 +182,52 @@ class AuthorizationBoundaryIntegrationTest {
     }
 
     @Test
+    void recommendationUsesCurrentPurposeAndReturnsOnlyAggregateReasons() throws Exception {
+        Photo second = upload(shared.eventId(), ORGANIZER);
+        Photo pending = upload(shared.eventId(), ORGANIZER);
+        Photo denied = upload(shared.eventId(), ORGANIZER);
+        for (Photo photo : new Photo[] {second, pending, denied}) {
+            roster(photo, ORGANIZER, 0, "participant").andExpect(status().isOk());
+        }
+        decide(shared, PARTICIPANT, 1, Purpose.INTERNAL_SHARE, "ALLOW").andExpect(status().isNoContent());
+        decide(second, PARTICIPANT, 1, Purpose.INTERNAL_SHARE, "ALLOW").andExpect(status().isNoContent());
+        decide(denied, PARTICIPANT, 1, Purpose.INTERNAL_SHARE, "DENY").andExpect(status().isNoContent());
+        score(shared, ORGANIZER, 1);
+        score(shared, PARTICIPANT, 0);
+        score(second, ORGANIZER, 0);
+        score(second, PARTICIPANT, 1);
+        score(denied, ORGANIZER, 1);
+        score(denied, PARTICIPANT, 1);
+
+        var result = body(recommend(ORGANIZER, 3, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.complete").value(false))
+                .andExpect(jsonPath("$.requestedCount").value(3))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(2))
+                .andExpect(jsonPath("$.metrics.minimumMemberUtility").value(1.0))
+                .andExpect(jsonPath("$.metrics.totalMemberUtility").value(2.0))
+                .andExpect(jsonPath("$.reasons[?(@.code == 'AUTHORIZATION_REQUIRED')].photoCount").value(
+                        org.hamcrest.Matchers.contains(2)))
+                .andExpect(jsonPath("$.reasons[?(@.code == 'INSUFFICIENT_CANDIDATES')].photoCount").value(
+                        org.hamcrest.Matchers.contains(1))));
+        assertThat(result.toString()).doesNotContain(denied.versionId(), pending.versionId(), "participant");
+        var complete = body(recommend(ORGANIZER, 2, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.complete").value(true)));
+        assertThat(complete.path("selectedPhotoVersionIds")).isEqualTo(result.path("selectedPhotoVersionIds"));
+        recommend(ORGANIZER, 2, Purpose.PUBLIC_POST).andExpect(status().isOk())
+                .andExpect(jsonPath("$.selectedPhotoVersionIds").isEmpty());
+        recommend(PARTICIPANT, 2, Purpose.INTERNAL_SHARE).andExpect(status().isForbidden());
+        recommend(ORGANIZER, 0, Purpose.INTERNAL_SHARE).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/events/{event}/selections", shared.eventId())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"count\":2,\"purpose\":\"INTERNAL_SHARE\"}"))
+                .andExpect(status().isUnauthorized());
+
+        insertNewVersionFixture(shared);
+        recommend(ORGANIZER, 2, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.selectedPhotoVersionIds[0]").value(second.versionId()))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(1));
+    }
+
+    @Test
     void aRemovedSubjectCannotReuseOldOrCurrentRevisionPermission() throws Exception {
         decide(shared, PARTICIPANT, 1, Purpose.PUBLIC_POST, "ALLOW").andExpect(status().isNoContent());
         roster(shared, ORGANIZER, 1, "organizer").andExpect(status().isOk());
@@ -288,6 +334,19 @@ class AuthorizationBoundaryIntegrationTest {
     private ResultActions read(Photo photo, String token, Purpose purpose) throws Exception {
         return mvc.perform(get(photo.consent()).param("photoVersionId", photo.versionId()).param("purpose", purpose.name())
                 .header(HttpHeaders.AUTHORIZATION, token));
+    }
+
+    private void score(Photo photo, String token, int value) throws Exception {
+        var request = json.createObjectNode().put("photoVersionId", photo.versionId()).put("value", value);
+        mvc.perform(put("/api/events/{event}/photos/{photo}/preferences/me", photo.eventId(), photo.photoId())
+                .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON)
+                .content(request.toString())).andExpect(status().isNoContent());
+    }
+
+    private ResultActions recommend(String token, int count, Purpose purpose) throws Exception {
+        var request = json.createObjectNode().put("count", count).put("purpose", purpose.name());
+        return mvc.perform(post("/api/events/{event}/selections", shared.eventId())
+                .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON).content(request.toString()));
     }
 
     private void eligible(Photo photo, Purpose purpose, Reason reason) {

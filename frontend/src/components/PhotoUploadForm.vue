@@ -73,16 +73,16 @@ async function resolveCheck(chooseAgain: boolean) {
   margin-bottom: 16px;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 9px;
-  background: #fcfcf9;
+  border-radius: var(--radius-element);
+  background: var(--color-background-card);
 }
 
 .photo-upload label { font-weight: 650; }
 .photo-upload p { font-size: .875rem; }
 .photo-upload .error-message { margin: 0; }
-.upload-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.upload-actions input { flex: 1 1 16rem; min-width: 0; max-width: 100%; font: inherit; }
+.upload-actions { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 8px; }
+.upload-actions input { flex: 1 1 16rem; width: 100%; min-width: 0; max-width: 100%; font: inherit; }
 .upload-actions input::file-selector-button { min-height: 44px; cursor: pointer; }
 .upload-actions button:disabled { cursor: default; }
-.upload-refresh { justify-self: start; color: var(--accent); background: #e8eddc; }
+.upload-refresh { justify-self: start; color: var(--color-text-selected); background: var(--color-background-selected); }
 </style>
