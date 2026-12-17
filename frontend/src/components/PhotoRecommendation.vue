@@ -1,16 +1,36 @@
 <script setup lang="ts">
 import { computed, onUnmounted, watch } from 'vue'
 import type { AlbumEvent, AlbumPhoto } from '../api/album'
-import { purposes, type Purpose } from '../api/consent'
-import { usePhotoRecommendation, type RecommendationInvalidation } from './usePhotoRecommendation'
+import { purposes, type PhotoProgress, type Purpose } from '../api/consent'
+import {
+  staleMessages,
+  usePhotoRecommendation,
+  type RecommendationInvalidation,
+} from './usePhotoRecommendation'
 
 const props = defineProps<{
   event: AlbumEvent
   token: string
   photos: AlbumPhoto[]
+  visible?: boolean
   invalidation?: RecommendationInvalidation
+  progressSnapshot?: { purpose: Purpose; items: PhotoProgress[] }
 }>()
-const { count, purpose, result, stale, error, loading, calculate, invalidate, abort } = usePhotoRecommendation(
+const {
+  count,
+  purpose,
+  result,
+  stale,
+  staleReason,
+  verifyWarning,
+  error,
+  loading,
+  calculate,
+  invalidate,
+  applyProgress,
+  verifyEligibility,
+  abort,
+} = usePhotoRecommendation(
   () => props.event.id,
   () => props.token,
   props.event.desiredPhotoCount,
@@ -22,7 +42,15 @@ watch(() => props.event.desiredPhotoCount, (next, previous) => {
 })
 
 watch(() => props.invalidation?.revision, () => {
-  invalidate(props.invalidation?.purpose)
+  invalidate(props.invalidation?.purpose, props.invalidation?.reason)
+})
+
+watch(() => props.visible, (isVisible, wasVisible) => {
+  if (isVisible && wasVisible === false) void verifyEligibility()
+})
+
+watch(() => props.progressSnapshot, snapshot => {
+  if (snapshot) applyProgress(snapshot.purpose, snapshot.items)
 })
 
 const selected = computed(() => (result.value?.selectedPhotoVersionIds ?? []).map(version => {
@@ -61,7 +89,8 @@ function purposeLabel(value: Purpose) {
       </button>
     </form>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p>
-    <p v-else-if="stale" class="muted" role="status">照片、名单、评分或分享决定已更新，原推荐结果已失效，请重新计算。</p>
+    <p v-else-if="stale" class="muted" role="status">{{ staleMessages[staleReason ?? 'updated'] }}</p>
+    <p v-if="verifyWarning" class="muted" role="status">{{ verifyWarning }}</p>
     <template v-if="result">
       <p role="status">{{ purposeLabel(result.purpose) }} · 目标 {{ result.requestedCount }} 张 · 选 {{ selected.length }} 张 · {{ result.complete ? '完整' : '数量不足' }}</p>
       <ul v-if="result.reasons.length" class="recommendation-reasons">

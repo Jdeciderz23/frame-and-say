@@ -125,6 +125,6 @@ void loadPreference()
 .preference > p, .preference-panel > p { font-size: .875rem; }
 .preference-panel { display: grid; gap: var(--spacing-2); padding: var(--spacing-3); border-radius: var(--radius-element); background: var(--color-background-muted); }
 .rating-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.rating-options button { min-height: 44px; padding-inline: 12px; }
+.rating-options button { min-height: 44px; padding-inline: 12px; background: var(--color-background-card); border-color: var(--color-border-control); }
 .rating-options button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--accent); }
 </style>

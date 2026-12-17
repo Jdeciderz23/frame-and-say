@@ -212,6 +212,40 @@
 }
 
 @media (max-width: 759px) {
+  .album-page.is-viewing {
+    color-scheme: dark;
+    --color-background-body: #141a24;
+    --color-background-surface: #1b2431;
+    --color-background-card: #202b3a;
+    --color-background-muted: #293548;
+    --color-background-selected: #253d62;
+    --color-text-primary: #eef2f8;
+    --color-text-secondary: #aebdce;
+    --color-text-selected: #d8eaff;
+    --color-border: #344156;
+    --color-border-control: #53627a;
+    --color-accent: #9ac5ff;
+    --color-action: #a4caff;
+    --color-action-hover: #c0dcff;
+    --color-on-action: #132840;
+    --color-text-success: #9de0b5;
+    --color-background-success: #203a31;
+    --color-text-error: #ffc4bf;
+    --color-background-error: #452a31;
+    --color-backdrop: #070c15b8;
+    --focus-outline-color: #9ac5ff;
+    --shadow-low: 0 4px 14px #080d1870;
+    --accent: var(--color-accent);
+    --muted: var(--color-text-secondary);
+    --line: var(--color-border);
+    background: var(--color-background-body);
+    color: var(--color-text-primary);
+  }
+  .photo-detail {
+    --photo-preview-background: #11161c;
+    background: var(--color-background-body);
+    color: var(--color-text-primary);
+  }
   .photo-detail:has(.consent.action-panel-open) { --viewer-stage-height: clamp(154px, 30svh, 260px); }
   .consent-photo-context {
     display: grid;

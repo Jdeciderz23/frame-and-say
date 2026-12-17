@@ -4,7 +4,13 @@ import { AlbumRequestError, albumError, type AlbumPhoto } from '../api/album'
 import { purposes, readConsent, saveConsent, type ConsentStatus, type Decision, type MyConsent, type Purpose } from '../api/consent'
 
 const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string }>()
-const emit = defineEmits<{ refresh: []; saved: [purpose: Purpose] }>()
+const emit = defineEmits<{
+  refresh: []
+  saving: [purpose: Purpose]
+  saved: [purpose: Purpose]
+  failed: [purpose: Purpose, uncertain: boolean]
+  abandoned: [purpose: Purpose]
+}>()
 const open = ref(false)
 const trigger = ref<HTMLButtonElement>()
 const purposeSelect = ref<HTMLSelectElement>()
@@ -26,7 +32,15 @@ const audiences: Record<Purpose, string> = {
 }
 
 const saveController = new AbortController()
-onUnmounted(() => saveController.abort())
+let pendingSavePurpose: Purpose | undefined
+onUnmounted(() => {
+  if (pendingSavePurpose) {
+    const abandoned = pendingSavePurpose
+    pendingSavePurpose = undefined
+    emit('abandoned', abandoned)
+  }
+  saveController.abort()
+})
 
 function closePanel() {
   if (saving.value) return
@@ -90,15 +104,23 @@ async function submit(event: SubmitEvent) {
   saving.value = true
   saved.value = false
   error.value = ''
+  pendingSavePurpose = current.purpose
+  emit('saving', current.purpose)
   try {
     await saveConsent(props.eventId, props.photo, props.token, current, decision, saveController.signal)
     if (saveController.signal.aborted) return
+    pendingSavePurpose = undefined
     consent.value = { ...current, decision }
     selected.value = null
     saved.value = true
     emit('saved', current.purpose)
   } catch (cause) {
-    if (!saveController.signal.aborted) handleError(cause, 'save')
+    if (!saveController.signal.aborted) {
+      pendingSavePurpose = undefined
+      handleError(cause, 'save')
+      const uncertain = !(cause instanceof AlbumRequestError) || cause.status >= 500 || cause.status === 409
+      emit('failed', current.purpose, uncertain)
+    }
   } finally {
     saving.value = false
     await nextTick()
@@ -156,6 +178,7 @@ async function submit(event: SubmitEvent) {
 .consent-panel > button { justify-self: start; }
 .consent form { display: grid; gap: 10px; justify-items: start; }
 .consent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.consent-actions .button.secondary { background: var(--color-background-card); border-color: var(--color-border-control); }
 .consent fieldset { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0; margin: 0; border: 0; }
 .consent fieldset label { display: inline-flex; gap: 5px; align-items: center; min-height: 44px; }
 .consent input { accent-color: var(--accent); }

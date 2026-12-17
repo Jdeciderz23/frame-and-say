@@ -213,6 +213,10 @@ input::file-selector-button {
 .skip-link { position: fixed; top: var(--spacing-3); left: var(--spacing-3); z-index: 10; transform: translateY(-180%); }
 .skip-link:focus { transform: none; }
 
+@media (max-width: 759px) {
+  body:has(.album-page.is-viewing) { background: #141a24; }
+}
+
 @media (max-width: 540px) {
   .site-header { align-items: stretch; }
   .brand { min-block-size: var(--size-element-md); }

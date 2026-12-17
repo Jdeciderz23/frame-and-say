@@ -295,7 +295,7 @@ async function submit() {
   padding: var(--spacing-1);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-element);
-  background: var(--color-background-card);
+  background: var(--photo-preview-background, var(--color-background-card));
   box-shadow: var(--shadow-low);
 }
 .viewer-placeholder { padding: var(--spacing-4); color: var(--color-text-secondary); text-align: center; }

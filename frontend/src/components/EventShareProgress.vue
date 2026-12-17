@@ -5,7 +5,11 @@ import { purposes, readShareProgress, type PhotoProgress, type Purpose } from '.
 import { confirmSelection } from '../api/confirmedSelections'
 
 const props = defineProps<{ eventId: string; photos: AlbumPhoto[]; token: string }>()
-const emit = defineEmits<{ refresh: []; selectionsChanged: [] }>()
+const emit = defineEmits<{
+  refresh: []
+  selectionsChanged: []
+  progressLoaded: [purpose: Purpose, items: PhotoProgress[]]
+}>()
 const purpose = defineModel<Purpose>('purpose', { required: true })
 const requestCount = ref(0)
 const loading = ref(false)
@@ -79,6 +83,7 @@ watch([purpose, requestCount], async ([currentPurpose], _, cleanup) => {
     if (!controller.signal.aborted) {
       progress.value = result
       hasLoaded.value = true
+      emit('progressLoaded', currentPurpose, result)
     }
   } catch (cause) {
     if (controller.signal.aborted) return
