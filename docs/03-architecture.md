@@ -60,7 +60,7 @@ flowchart TB
   Delivery --> Store
   Plan -. 活动范围 .-> Member
   Plan -. 候选资格 .-> Consent
-  Plan -. 评分与合格候选 .-> Rules
+  Plan -. 评分与带资格结论的候选 .-> Rules
 ```
 
 箭头表示调用方使用的能力。照片目录查询由 `PhotoCatalog` 提供，授权模块读取版本和名单，照片交付模块调用授权服务复核。推荐编排在 #96 分支读取成员、资格和评分，纯算法只接收整理好的输入。各模块的写入归属见下表。

@@ -36,11 +36,11 @@
 
 ## 06:00–08:00　同一份推荐与整单失效 · 唐独彪、靳岱泽
 
-活动目标是三张，这一次只选一张。发起人选群内分享，生成推荐。成员看到的也是目标一张、入选一张。对照两边的版本号，就能确认成员读的是刚生成的结果。若改成公开发布，这张照片会因为授权不足被排除，页面只给出汇总原因。
+活动目标是三张，这一次只选一张。发起人选「活动群内分享」，生成推荐。成员刷新相册页，在「入选理由」里也能看到目标一张、入选一张。对照两边的版本号，就能确认成员读的是刚生成的结果。若改成公开发布，这张照片会因为授权不足被排除，页面只给出汇总原因。
 
 回到群内用途，发起人另行确认清单，再打开入选照片。现在让成员把群内决定改成拒绝，返回列表。成员端提示旧推荐可能失效。两边重新查询都能读到失效标记。发起人页面如果还显示完整，请看网络请求，再手动重算。这时入选数变成零。
 
-最后下载刚才确认的旧清单。服务端返回冲突，没有发出附件。即使打包期间才有人撤回，发送之前还会逐项复核。只要有一项过不了，整包都会被拦下。开头的问题就有了答案，决定能否交付的是发送前最后一次复核。
+最后用发起人的身份调用导出接口，尝试下载刚才确认的旧清单。服务端返回冲突，没有发出附件。即使打包期间才有人撤回，发送之前还会逐项复核。只要有一项过不了，整包都会被拦下。开头的问题就有了答案，决定能否交付的是发送前最后一次复核。
 
 > 操作　按步骤 5–7 切换两个窗口。先展示旧结果，再重算。若时间紧，保留撤回、双方读取和旧清单导出，省略公开用途的对照操作。
 
@@ -54,9 +54,9 @@
 | 2　B 从邀请页登录并接受 | `GET /api/auth/session` 识别账号。领取前 `GET E/members` 为 403，`POST /api/invitations/accept` 成功后可进入相册 | `oidc_accounts`、`event_invitations`、`event_members` · [身份映射](../../backend/src/test/java/com/groupphoto/consensus/identity/AccountDirectoryIntegrationTest.java) · [回跳](../../frontend/src/api/browserSession.test.ts) |
 | 3　A 上传并核对出镜名单 | `POST E/photos` 后 `PUT P/versions/{photoVersionId}/subjects`，只列 B，记下新修订号 | `photos`、`photo_versions`、`photo_subjects` · [照片与名单](../../backend/src/test/java/com/groupphoto/consensus/photo/PhotoWorkflowIntegrationTest.java) |
 | 4　B 在观片页评 0，分用途保存 | `PUT P/preferences/me` 和两次 `PUT P/consents/me` 返回 204。群内为 `ALLOW`，公开为 `DENY`。旧修订返回 409 | `photo_preferences`、`photo_consents` · [授权边界](../../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java) |
-| 5　A 生成，B 只读 | A 对 `E/selections` 发 POST，传 `count=1` 与 `INTERNAL_SHARE`。B 用 `GET E/selections?purpose=INTERNAL_SHARE`，核对目标、版本和顺序。首次生成前为 404 | `recommendation_results`、`recommendation_selected_versions`、`recommendation_reasons` · [生成、并发与只读](https://github.com/Jdeciderz23/frame-and-say/blob/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9/backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java) |
+| 5　A 生成，B 只读 | A 对 `E/selections` 发 POST，传 `count=1` 与 `INTERNAL_SHARE`。若 B 先打开「入选理由」看到尚未生成（404），等 A 生成后刷新相册页，或将用途切到「公开发布」再切回「活动群内分享」。核对 `GET E/selections?purpose=INTERNAL_SHARE` 返回 200，目标、版本和顺序与 A 一致 | `recommendation_results`、`recommendation_selected_versions`、`recommendation_reasons` · [生成、并发与只读](https://github.com/Jdeciderz23/frame-and-say/blob/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9/backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java) |
 | 6　A 确认清单，B 撤回 | A 用 `POST E/confirmed-selections` 固定用途、版本及修订号，保存 `selectionId`。B 在群内用途改为 `DENY`，返回列表。双方重读步骤 5 的 GET，预期 `stale=true` | `confirmed_selections`、`confirmed_selection_items`、`photo_consents` · [成员端刷新](https://github.com/Jdeciderz23/frame-and-say/blob/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9/frontend/src/components/PhotoRecommendation.vue) · [授权与交付](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) |
-| 7　A 重算并尝试导出旧清单 | 重算为 0/1，`GET E/confirmed-selections/{selectionId}/export` 为 409，无附件。多条目时任何一项失效都要整单拒绝 | 读取清单及明细、当前版本、名单与授权 · [打包中撤回](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) · [复核顺序](../../models/export-review-sequence.md) |
+| 7　A 重算并通过 API 导出旧清单 | 重算为 0/1。演示版本的「已确认清单」页面没有下载按钮。在 API 客户端使用 A 的联调 Bearer 令牌，将步骤 6 保存的旧 `selectionId` 代入 `GET E/confirmed-selections/{selectionId}/export`。核对响应为 409，无 ZIP 附件。多条目时任何一项失效都要整单拒绝 | 读取清单及明细、当前版本、名单与授权 · [打包中撤回](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) · [复核顺序](../../models/export-review-sequence.md) |
 
 ## 12 月 17 日交叉核对
 
