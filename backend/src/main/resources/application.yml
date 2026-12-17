@@ -18,6 +18,13 @@ spring:
       max-request-size: 9MB
 
 app:
+  oidc:
+    enabled: ${APP_OIDC_ENABLED:false}
+    issuer: ${FRAME_OIDC_ISSUER:http://127.0.0.1:8180/realms/frame-test}
+    client-id: ${FRAME_OIDC_CLIENT_ID:frame-web}
+    client-secret: ${FRAME_OIDC_CLIENT_SECRET:}
+    redirect-uri: ${FRAME_OIDC_REDIRECT_URI:http://127.0.0.1:8080/login/oauth2/code/frame}
+    frontend-origin: ${FRAME_FRONTEND_ORIGIN:http://127.0.0.1:5173}
   bootstrap:
     enabled: false
     organizer-token: ${APP_BOOTSTRAP_ORGANIZER_TOKEN:}
@@ -26,6 +33,13 @@ app:
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      timeout: ${APP_SESSION_TIMEOUT:15m}
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${APP_SESSION_COOKIE_SECURE:true}
   error:
     include-message: never
     include-stacktrace: never
