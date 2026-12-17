@@ -1,21 +1,17 @@
 <script setup lang="ts">
-import { computed, onUnmounted, watch } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import type { AlbumEvent, AlbumPhoto } from '../api/album'
-import { purposes, type PhotoProgress, type Purpose } from '../api/consent'
-import {
-  staleMessages,
-  usePhotoRecommendation,
-  type RecommendationInvalidation,
-} from './usePhotoRecommendation'
+import { purposes, type Purpose } from '../api/consent'
+import type { Recommendation } from '../api/recommendation'
+import { staleMessages, usePhotoRecommendation } from './usePhotoRecommendation'
 
 const props = defineProps<{
   event: AlbumEvent
   token: string
   photos: AlbumPhoto[]
   visible?: boolean
-  invalidation?: RecommendationInvalidation
-  progressSnapshot?: { purpose: Purpose; items: PhotoProgress[] }
 }>()
+const emit = defineEmits<{ generated: [selection: Recommendation] }>()
 const {
   count,
   purpose,
@@ -25,6 +21,7 @@ const {
   verifyWarning,
   error,
   loading,
+  verifying,
   calculate,
   invalidate,
   applyProgress,
@@ -35,22 +32,20 @@ const {
   () => props.token,
   props.event.desiredPhotoCount,
 )
-onUnmounted(abort)
+onBeforeUnmount(abort)
+defineExpose({ invalidate, applyProgress })
 
 watch(() => props.event.desiredPhotoCount, (next, previous) => {
   if (count.value === (previous ?? '')) count.value = next ?? ''
 })
 
-watch(() => props.invalidation?.revision, () => {
-  invalidate(props.invalidation?.purpose, props.invalidation?.reason)
-})
+// 先淘汰仍在途的旧进度，再允许新结果接受资格核对。
+watch(result, next => {
+  if (next) emit('generated', next)
+}, { flush: 'sync' })
 
 watch(() => props.visible, (isVisible, wasVisible) => {
   if (isVisible && wasVisible === false) void verifyEligibility()
-})
-
-watch(() => props.progressSnapshot, snapshot => {
-  if (snapshot) applyProgress(snapshot.purpose, snapshot.items)
 })
 
 const selected = computed(() => (result.value?.selectedPhotoVersionIds ?? []).map(version => {
@@ -90,8 +85,9 @@ function purposeLabel(value: Purpose) {
     </form>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p>
     <p v-else-if="stale" class="muted" role="status">{{ staleMessages[staleReason ?? 'updated'] }}</p>
-    <p v-if="verifyWarning" class="muted" role="status">{{ verifyWarning }}</p>
-    <template v-if="result">
+    <p v-if="verifying" class="muted" role="status">正在核对入选照片的分享资格…</p>
+    <p v-else-if="verifyWarning" class="muted" role="status">{{ verifyWarning }}</p>
+    <template v-else-if="result">
       <p role="status">{{ purposeLabel(result.purpose) }} · 目标 {{ result.requestedCount }} 张 · 选 {{ selected.length }} 张 · {{ result.complete ? '完整' : '数量不足' }}</p>
       <ul v-if="result.reasons.length" class="recommendation-reasons">
         <li v-for="reason in result.reasons" :key="reason.code">{{ reasonLabels[reason.code] }} {{ reason.photoCount }} 张</li>

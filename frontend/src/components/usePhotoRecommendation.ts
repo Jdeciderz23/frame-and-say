@@ -3,18 +3,23 @@ import { albumError } from '../api/album'
 import { readShareProgress, type PhotoProgress, type Purpose } from '../api/consent'
 import { recommendPhotos, type Recommendation } from '../api/recommendation'
 
-export type StaleReason = 'updated' | 'ineligible' | 'uncertain'
-
-export interface RecommendationInvalidation {
-  revision: number
-  purpose?: Purpose
-  reason?: StaleReason
-}
+export type StaleReason = 'updated' | 'ineligible' | 'uncertain' | 'ratingUncertain'
 
 export const staleMessages: Record<StaleReason, string> = {
   updated: '照片、名单、评分或分享决定已更新，原推荐结果已失效，请重新计算。',
   ineligible: '原推荐中已有入选照片不再满足所选用途的分享条件，结果已失效，请重新计算。',
-  uncertain: '此前提交的分享决定在离开观片页时结果未明，已暂时隐藏旧推荐。请先核对授权状态，再重新计算。',
+  uncertain: '分享决定的保存结果未明，已暂时隐藏旧推荐。请先核对授权状态，再重新计算。',
+  ratingUncertain: '评分的保存结果未明，已暂时隐藏旧推荐。请先核对评分，再重新计算。',
+}
+
+function selectionsEligible(selection: Recommendation, progress: PhotoProgress[]) {
+  const eligible = new Set(progress.filter(item => item.eligible).map(item => item.photoVersionId))
+  return selection.selectedPhotoVersionIds.every(id => eligible.has(id))
+}
+
+export function progressMatchesSelection(selection: Recommendation, progress: PhotoProgress[]) {
+  return progress.filter(item => item.eligible).length === selection.metrics.eligiblePhotoCount
+    && selectionsEligible(selection, progress)
 }
 
 export function usePhotoRecommendation(
@@ -30,17 +35,22 @@ export function usePhotoRecommendation(
   const verifyWarning = ref('')
   const error = ref('')
   const loading = ref(false)
+  const verifying = ref(false)
   let request: AbortController | undefined
   let verifyRequest: AbortController | undefined
+  let verifyOnCompletion = false
 
   function abortVerify() {
     verifyRequest?.abort()
     verifyRequest = undefined
+    verifying.value = false
   }
 
   function abort() {
     request?.abort()
     request = undefined
+    verifyOnCompletion = false
+    loading.value = false
     abortVerify()
   }
 
@@ -49,7 +59,6 @@ export function usePhotoRecommendation(
     if (!activePurpose) return
     if (changedPurpose && changedPurpose !== activePurpose) return
     abort()
-    loading.value = false
     result.value = undefined
     error.value = ''
     verifyWarning.value = ''
@@ -62,8 +71,7 @@ export function usePhotoRecommendation(
     if (!current || loading.value || current.purpose !== checkedPurpose || !current.selectedPhotoVersionIds.length) {
       return false
     }
-    const eligibleVersions = new Set(progress.filter(item => item.eligible).map(item => item.photoVersionId))
-    if (current.selectedPhotoVersionIds.some(versionId => !eligibleVersions.has(versionId))) {
+    if (!selectionsEligible(current, progress)) {
       invalidate(checkedPurpose, 'ineligible')
       return true
     }
@@ -72,11 +80,17 @@ export function usePhotoRecommendation(
   }
 
   async function verifyEligibility() {
+    // 返回相册时生成请求可能尚未送达。等它完成后再核对，不能用生成前的进度。
+    if (loading.value) {
+      verifyOnCompletion = true
+      return
+    }
     const snapshot = result.value
-    if (loading.value || !snapshot || !snapshot.selectedPhotoVersionIds.length) return
+    if (!snapshot?.selectedPhotoVersionIds.length) return
     abortVerify()
     const controller = new AbortController()
     verifyRequest = controller
+    verifying.value = true
     verifyWarning.value = ''
     try {
       const progress = await readShareProgress(eventId(), token(), snapshot.purpose, controller.signal)
@@ -88,7 +102,10 @@ export function usePhotoRecommendation(
         verifyWarning.value = '暂时无法核对原推荐的最新分享资格，请稍后刷新或重新计算。'
       }
     } finally {
-      if (verifyRequest === controller) verifyRequest = undefined
+      if (verifyRequest === controller) {
+        verifyRequest = undefined
+        verifying.value = false
+      }
     }
   }
 
@@ -117,6 +134,10 @@ export function usePhotoRecommendation(
       if (request === controller) {
         request = undefined
         loading.value = false
+        if (verifyOnCompletion) {
+          verifyOnCompletion = false
+          await verifyEligibility()
+        }
       }
     }
   }
@@ -130,6 +151,7 @@ export function usePhotoRecommendation(
     verifyWarning,
     error,
     loading,
+    verifying,
     calculate,
     invalidate,
     applyProgress,

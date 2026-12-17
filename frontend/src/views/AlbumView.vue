@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { albumError, listEventMembers, listEvents, listPhotos, localTokenKey, type AlbumEvent, type AlbumPhoto, type EventMember } from '../api/album'
 import { logoutBrowser, useBrowserSession } from '../api/browserSession'
-import type { PhotoProgress, Purpose } from '../api/consent'
+import type { Purpose } from '../api/consent'
 import { resolveVersion } from '../api/photoVersions'
 import PhotoThumbnail from '../components/PhotoThumbnail.vue'
 import PhotoVersions from '../components/PhotoVersions.vue'
@@ -16,7 +16,6 @@ import EventShareProgress from '../components/EventShareProgress.vue'
 import ConfirmedSelections from '../components/ConfirmedSelections.vue'
 import PhotoUploadForm from '../components/PhotoUploadForm.vue'
 import PhotoRecommendation from '../components/PhotoRecommendation.vue'
-import type { RecommendationInvalidation, StaleReason } from '../components/usePhotoRecommendation'
 import EventInvitations from '../components/EventInvitations.vue'
 import WorkspaceIcon from '../components/WorkspaceIcon.vue'
 import BrowserLogin from '../components/BrowserLogin.vue'
@@ -53,41 +52,8 @@ function editorFor(item: AlbumEvent) {
 
 const progressPurpose = ref<Purpose>('INTERNAL_SHARE')
 const selectionsRevision = ref(0)
-const recommendationInvalidation = ref<RecommendationInvalidation>()
-const latestProgress = ref<{ purpose: Purpose; items: PhotoProgress[] }>()
-let recommendationRevision = 0
-const pendingConsentPurposes = new Set<Purpose>()
-
-function invalidateRecommendation(purpose?: Purpose, reason: StaleReason = 'updated') {
-  recommendationInvalidation.value = { revision: ++recommendationRevision, purpose, reason }
-}
-
-function markConsentSaving(purpose: Purpose) {
-  pendingConsentPurposes.add(purpose)
-}
-
-function markConsentSaved(purpose: Purpose) {
-  pendingConsentPurposes.delete(purpose)
-  invalidateRecommendation(purpose, 'updated')
-}
-
-function markConsentFailed(purpose: Purpose, uncertain: boolean) {
-  pendingConsentPurposes.delete(purpose)
-  if (uncertain) invalidateRecommendation(purpose, 'uncertain')
-}
-
-function flushPendingConsents(specificPurpose?: Purpose) {
-  if (specificPurpose) {
-    if (!pendingConsentPurposes.delete(specificPurpose)) return
-    invalidateRecommendation(specificPurpose, 'uncertain')
-    return
-  }
-  if (!pendingConsentPurposes.size) return
-  for (const purpose of pendingConsentPurposes) {
-    invalidateRecommendation(purpose, 'uncertain')
-  }
-  pendingConsentPurposes.clear()
-}
+const recommendation = useTemplateRef<InstanceType<typeof PhotoRecommendation>>('recommendation')
+const shareProgress = useTemplateRef<InstanceType<typeof EventShareProgress>>('shareProgress')
 
 function photoListSignature(list: AlbumPhoto[]) {
   return list.map(item => `${item.photoId}:${item.photoVersionId}:${item.subjectRevision ?? ''}`).join('|')
@@ -170,7 +136,6 @@ async function openAlbumTool(id: string) {
 
 watch([() => route.fullPath, activeId], () => {
   consentRefreshPath = undefined
-  flushPendingConsents()
 }, { flush: 'sync' })
 
 watch(activeId, () => lastViewed.clear(), { flush: 'sync' })
@@ -252,7 +217,7 @@ function selectVersion(versionId: string) {
 function updatePhotoVersion(photo: AlbumPhoto) {
   if (activePhoto.value?.photoId === photo.photoId) {
     photos.value = photos.value.map(item => item.photoId === photo.photoId ? photo : item)
-    invalidateRecommendation()
+    recommendation.value?.invalidate()
   }
 }
 
@@ -314,7 +279,7 @@ async function refreshPhotos() {
     if (controller.signal.aborted) return false
     photos.value = result
     if (previousSignature && photoListSignature(result) !== previousSignature) {
-      invalidateRecommendation()
+      recommendation.value?.invalidate()
     }
     if (consentRefreshPath === route.fullPath) {
       consentRefreshPath = undefined
@@ -342,15 +307,13 @@ function refreshConsentPhoto() {
 }
 
 function handlePhotoUploaded() {
-  invalidateRecommendation()
+  recommendation.value?.invalidate()
   void refreshPhotos()
 }
 
 watch([activeId, event], (_, __, cleanup) => {
   cleanup(() => photosRequest?.abort())
   photos.value = []
-  latestProgress.value = undefined
-  pendingConsentPurposes.clear()
   progressPurpose.value = 'INTERNAL_SHARE'
   void refreshPhotos()
 }, { immediate: true })
@@ -536,11 +499,11 @@ watch([activeId, event], (_, __, cleanup) => {
               <h3 class="inspector-heading">我的评价与分享</h3>
               <div class="viewer-actions">
                 <PhotoPreference :key="`preference-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token"
-                  @refresh="refreshConsentPhoto" @saved="invalidateRecommendation()" />
+                  @refresh="refreshConsentPhoto" @saved="recommendation?.invalidate()"
+                  @uncertain="recommendation?.invalidate(undefined, 'ratingUncertain')" />
                 <PhotoConsent :key="`consent-${photo.photoVersionId}-${photo.subjectRevision}`"
                   :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto"
-                  @saving="markConsentSaving" @saved="markConsentSaved" @failed="markConsentFailed"
-                  @abandoned="flushPendingConsents">
+                  @saved="recommendation?.invalidate($event)" @uncertain="recommendation?.invalidate($event, 'uncertain')">
                   <template #preview>
                     <div class="consent-photo-context">
                       <PhotoThumbnail :event-id="event.id" :photo="photo" :token="token"
@@ -584,14 +547,14 @@ watch([activeId, event], (_, __, cleanup) => {
         <SelectionTarget :key="'target-' + event.id" :event="event" :editor="editorFor(event)" />
         <PhotoRecommendation v-if="event.memberRole === 'ORGANIZER'" id="album-recommendation" tabindex="-1" :key="'recommendation-' + event.id"
           :event="event" :token="token" :photos="photos" :visible="!activePhoto"
-          :invalidation="recommendationInvalidation" :progress-snapshot="latestProgress" />
+          ref="recommendation" @generated="shareProgress?.onGenerated($event)" />
         <PhotoUploadForm id="album-upload-section" tabindex="-1" :key="event.id" :event-id="event.id" :token="token"
           :refresh-photos="refreshPhotos" @uploaded="handlePhotoUploaded" />
         <template v-if="!photosLoading && !photosError && !activePhoto">
           <EventShareProgress v-if="event.memberRole === 'ORGANIZER'" v-model:purpose="progressPurpose" :key="event.id"
             :event-id="event.id" :photos="photos" :token="token" @refresh="refreshPhotos"
             @selections-changed="selectionsRevision++"
-            @progress-loaded="(p, items) => latestProgress = { purpose: p, items }" />
+            ref="shareProgress" @progress-loaded="(p, items) => recommendation?.applyProgress(p, items)" />
           <ConfirmedSelections id="album-confirmed" tabindex="-1" :event-id="event.id" :token="token" :photos="photos" :revision="selectionsRevision"
             :organizer="event.memberRole === 'ORGANIZER'" />
         </template>

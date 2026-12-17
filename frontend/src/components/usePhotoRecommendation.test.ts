@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { saveConsent } from '../api/consent'
 import type { Recommendation } from '../api/recommendation'
-import { usePhotoRecommendation } from './usePhotoRecommendation'
+import { progressMatchesSelection, usePhotoRecommendation } from './usePhotoRecommendation'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -18,6 +18,79 @@ function recommendation(overrides: Partial<Recommendation> = {}): Recommendation
 }
 
 describe('recommendation invalidation after local and remote eligibility changes', () => {
+  it('checks eligibility after a delayed POST if the organizer returned while it was running', async () => {
+    let finish!: (response: Response) => void
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve }))
+      .mockResolvedValueOnce(Response.json([{ photoId: 'p1', photoVersionId: 'v1', eligible: false }]))
+    vi.stubGlobal('fetch', fetchMock)
+    const rec = usePhotoRecommendation(() => 'event-1', () => 'organizer-token', 1)
+    rec.purpose.value = 'PUBLIC_POST'
+    const pending = rec.calculate()
+    await rec.verifyEligibility()
+    await rec.verifyEligibility()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    finish(Response.json(recommendation({ purpose: 'PUBLIC_POST' })))
+    await pending
+
+    expect(rec.result.value).toBeUndefined()
+    expect(rec.staleReason.value).toBe('ineligible')
+    expect(rec.verifying.value).toBe(false)
+    expect(fetchMock.mock.calls.map(([url, init]) => [init?.method ?? 'GET', url])).toEqual([
+      ['POST', '/api/events/event-1/selections'],
+      ['GET', '/api/events/event-1/consent-progress?purpose=PUBLIC_POST'],
+    ])
+  })
+
+  it('ignores a late eligibility response from before the latest calculation', async () => {
+    let finish!: (response: Response) => void
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(recommendation()))
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve }))
+      .mockResolvedValueOnce(Response.json(recommendation()))
+    vi.stubGlobal('fetch', fetchMock)
+    const rec = usePhotoRecommendation(() => 'event-1', () => 'organizer-token', 1)
+    await rec.calculate()
+    const oldRead = rec.verifyEligibility()
+    expect(rec.verifying.value).toBe(true)
+    await rec.calculate()
+    expect(fetchMock.mock.calls[1][1]?.signal?.aborted).toBe(true)
+    finish(Response.json([{ photoId: 'p1', photoVersionId: 'v1', eligible: false }]))
+    await oldRead
+    expect(rec.result.value?.complete).toBe(true)
+    expect(rec.verifying.value).toBe(false)
+    expect(rec.stale.value).toBe(false)
+  })
+
+  it('detects outdated progress even for empty selections and equal eligible counts', () => {
+    const progress = [{ photoId: 'p1', photoVersionId: 'v1', eligible: true }]
+    expect(progressMatchesSelection(recommendation(), progress)).toBe(true)
+    expect(progressMatchesSelection(recommendation({ selectedPhotoVersionIds: ['v2'] }), progress)).toBe(false)
+    const empty = recommendation({ selectedPhotoVersionIds: [], complete: false, metrics: { eligiblePhotoCount: 0 } })
+    expect(progressMatchesSelection(empty, progress)).toBe(false)
+    expect(progressMatchesSelection(empty, [])).toBe(true)
+  })
+
+  it('drops the pending return check when an uncertain rating invalidates the calculation', async () => {
+    let finish!: (response: Response) => void
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve }))
+      .mockResolvedValueOnce(Response.json(recommendation({ selectedPhotoVersionIds: ['v2'] })))
+    vi.stubGlobal('fetch', fetchMock)
+    const rec = usePhotoRecommendation(() => 'event-1', () => 'organizer-token', 1)
+    const pending = rec.calculate()
+    await rec.verifyEligibility()
+    rec.invalidate(undefined, 'ratingUncertain')
+    finish(Response.json(recommendation()))
+    await pending
+    expect(rec.result.value).toBeUndefined()
+    expect(rec.staleReason.value).toBe('ratingUncertain')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await rec.calculate()
+    expect(rec.result.value?.selectedPhotoVersionIds).toEqual(['v2'])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
   it('clears the stale internal-share recommendation after normal consent DENY save and recalculates to 0', async () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json(recommendation()))

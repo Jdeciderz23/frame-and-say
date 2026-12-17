@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { AlbumRequestError, albumError, type AlbumPhoto } from '../api/album'
 import { readPreference, savePreference, type Preference } from '../api/preference'
 import { shouldRestorePreferenceFocus } from './preferenceFocus'
 
 const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string }>()
-const emit = defineEmits<{ refresh: []; saved: [] }>()
+const emit = defineEmits<{ refresh: []; saved: []; uncertain: [] }>()
 const controller = new AbortController()
-onUnmounted(() => controller.abort())
 
 const options = [
   { value: 1, label: '1 喜欢' },
@@ -24,6 +23,12 @@ const saving = ref(false)
 const error = ref('')
 const saved = ref(false)
 const stale = ref(false)
+
+onBeforeUnmount(() => {
+  // 取消浏览器等待并不能撤销已经落库的评分。
+  if (saving.value) emit('uncertain')
+  controller.abort()
+})
 
 function handleError(cause: unknown) {
   if (controller.signal.aborted) return
@@ -81,11 +86,14 @@ async function submit(value: Preference) {
   saved.value = false
   try {
     await savePreference(props.eventId, props.photo, props.token, value, controller.signal)
+    if (controller.signal.aborted) return
     current.value = value
     saved.value = true
-    if (!controller.signal.aborted) emit('saved')
+    emit('saved')
   } catch (cause) {
+    if (controller.signal.aborted) return
     handleError(cause)
+    if (!(cause instanceof AlbumRequestError) || cause.status >= 500 || cause.status === 409) emit('uncertain')
   } finally {
     saving.value = false
   }

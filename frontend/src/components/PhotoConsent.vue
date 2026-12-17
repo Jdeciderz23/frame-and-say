@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { AlbumRequestError, albumError, type AlbumPhoto } from '../api/album'
 import { purposes, readConsent, saveConsent, type ConsentStatus, type Decision, type MyConsent, type Purpose } from '../api/consent'
 
 const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string }>()
 const emit = defineEmits<{
   refresh: []
-  saving: [purpose: Purpose]
   saved: [purpose: Purpose]
-  failed: [purpose: Purpose, uncertain: boolean]
-  abandoned: [purpose: Purpose]
+  uncertain: [purpose: Purpose]
 }>()
 const open = ref(false)
 const trigger = ref<HTMLButtonElement>()
@@ -32,13 +30,8 @@ const audiences: Record<Purpose, string> = {
 }
 
 const saveController = new AbortController()
-let pendingSavePurpose: Purpose | undefined
-onUnmounted(() => {
-  if (pendingSavePurpose) {
-    const abandoned = pendingSavePurpose
-    pendingSavePurpose = undefined
-    emit('abandoned', abandoned)
-  }
+onBeforeUnmount(() => {
+  if (saving.value && consent.value) emit('uncertain', consent.value.purpose)
   saveController.abort()
 })
 
@@ -104,22 +97,18 @@ async function submit(event: SubmitEvent) {
   saving.value = true
   saved.value = false
   error.value = ''
-  pendingSavePurpose = current.purpose
-  emit('saving', current.purpose)
   try {
     await saveConsent(props.eventId, props.photo, props.token, current, decision, saveController.signal)
     if (saveController.signal.aborted) return
-    pendingSavePurpose = undefined
     consent.value = { ...current, decision }
     selected.value = null
     saved.value = true
     emit('saved', current.purpose)
   } catch (cause) {
     if (!saveController.signal.aborted) {
-      pendingSavePurpose = undefined
       handleError(cause, 'save')
       const uncertain = !(cause instanceof AlbumRequestError) || cause.status >= 500 || cause.status === 409
-      emit('failed', current.purpose, uncertain)
+      if (uncertain) emit('uncertain', current.purpose)
     }
   } finally {
     saving.value = false
