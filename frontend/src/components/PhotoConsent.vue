@@ -116,6 +116,7 @@ async function submit(event: SubmitEvent) {
       {{ open ? '关闭分享决定' : '分享决定' }}
     </button>
     <div v-show="open" id="consent-panel" class="consent-panel">
+      <slot v-if="open" name="preview" />
       <label for="consent-purpose">分享用途</label>
       <select id="consent-purpose" ref="purposeSelect" v-model="purpose" :disabled="saving || Boolean(conflict)">
         <option v-for="option in purposes" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -149,7 +150,8 @@ async function submit(event: SubmitEvent) {
 
 <style scoped>
 .consent { display: grid; gap: 8px; align-content: start; }
-.consent-panel { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--viewer-surface); }
+.consent-panel { display: grid; gap: var(--spacing-2); padding: var(--spacing-3); border-radius: var(--radius-element); background: var(--color-background-muted); }
+.consent-panel select { width: 100%; }
 .consent-panel > button { justify-self: start; }
 .consent form { display: grid; gap: 10px; justify-items: start; }
 .consent-actions { display: flex; flex-wrap: wrap; gap: 8px; }

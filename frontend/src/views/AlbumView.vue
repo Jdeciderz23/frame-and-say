@@ -279,34 +279,31 @@ watch([token, event], (_, __, cleanup) => {
 
 <template>
   <section class="album-page" :class="{ 'has-album': event, 'is-viewing': isViewing }">
-    <h1>活动相册</h1>
-    <div class="album-connection">
-      <form v-if="!token || eventsError" @submit.prevent="connect">
-        <label for="album-token">本机联调令牌</label>
-        <p class="muted">仅用于合成数据联调。关闭标签页后需重新连接。</p>
-        <div class="album-actions">
-          <input id="album-token" v-model="enteredToken" type="password" autocomplete="off" required />
+    <div v-if="!event" class="page-width is-compact">
+      <header class="page-heading"><h1>活动相册</h1></header>
+      <div class="surface-panel form-stack">
+        <form v-if="!token || eventsError" class="form-stack" @submit.prevent="connect">
+          <label for="album-token">本机联调令牌</label>
+          <p id="album-token-help" class="muted">仅用于合成数据联调。关闭标签页后需重新连接。</p>
+          <input id="album-token" v-model="enteredToken" type="password" autocomplete="off" required aria-describedby="album-token-help" />
           <button class="button primary" type="submit">连接相册</button>
-        </div>
-      </form>
-      <div v-if="token" class="album-actions">
-        <button type="button" class="button secondary" @click="disconnect">断开联调身份</button>
+        </form>
+        <p v-if="eventsLoading" role="status">正在加载活动…</p>
+        <template v-else-if="eventsError">
+          <p class="error-message" role="alert">{{ eventsError }}</p>
+          <button class="button secondary" type="button" @click="eventsRetry++">重试活动列表</button>
+        </template>
+        <p v-else-if="token && !events.length" class="muted">当前身份没有可访问的活动。</p>
+        <template v-else-if="events.length">
+          <label for="album-event">活动</label>
+          <select id="album-event" value="" @change="chooseEvent(($event.target as HTMLSelectElement).value)">
+            <option value="">请选择活动</option>
+            <option v-for="item in events" :key="item.id" :value="item.id">{{ item.name }}</option>
+          </select>
+        </template>
+        <p v-if="eventId && token && !eventsLoading && !eventsError" role="status">当前身份无法访问链接中的活动。</p>
+        <button v-if="token" type="button" class="button secondary" @click="disconnect">断开联调身份</button>
       </div>
-    </div>
-
-    <p v-if="eventsLoading" role="status">正在加载活动…</p>
-    <div v-else-if="eventsError">
-      <p class="error-message" role="alert">{{ eventsError }}</p>
-      <button class="button secondary" type="button" @click="eventsRetry++">重试活动列表</button>
-    </div>
-    <p v-else-if="token && !events.length">当前身份没有可访问的活动。</p>
-    <div v-else-if="events.length" class="album-picker">
-      <label for="album-event">活动</label>
-      <select id="album-event" :value="event?.id ?? ''" @change="chooseEvent(($event.target as HTMLSelectElement).value)">
-        <option value="">请选择活动</option>
-        <option v-for="item in events" :key="item.id" :value="item.id">{{ item.name }}</option>
-      </select>
-      <p v-if="eventId && !event" role="status">当前身份无法访问链接中的活动。</p>
     </div>
 
     <header v-if="event" class="workspace-header">
@@ -317,6 +314,10 @@ watch([token, event], (_, __, cleanup) => {
         </RouterLink>
         <span class="workspace-event">{{ event.name }}</span>
         <span class="workspace-location">{{ isViewing ? '选片工作台' : '活动相册' }}</span>
+        <select class="workspace-picker" aria-label="切换活动" :value="event.id"
+          @change="chooseEvent(($event.target as HTMLSelectElement).value)">
+          <option v-for="item in events" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
       </div>
       <div class="workspace-account">
         <ul v-if="members.length" class="header-avatars" aria-label="活动成员">
@@ -326,9 +327,9 @@ watch([token, event], (_, __, cleanup) => {
           </li>
           <li v-if="members.length > 3" class="member-avatar">+{{ members.length - 3 }}</li>
         </ul>
-        <button v-if="event.memberRole === 'ORGANIZER'" ref="inviteTrigger" class="workspace-button workspace-primary"
-          aria-haspopup="dialog" type="button" @click="showInvites">
-          <WorkspaceIcon name="members" /> 邀请协作
+        <button v-if="event.memberRole === 'ORGANIZER'" ref="inviteTrigger" class="workspace-button workspace-primary invite-trigger"
+          aria-label="邀请协作" aria-haspopup="dialog" type="button" @click="showInvites">
+          <WorkspaceIcon name="members" /> <span>邀请协作</span>
         </button>
         <button class="workspace-icon-button" aria-label="断开联调身份" title="断开联调身份" type="button" @click="disconnect">
           <WorkspaceIcon name="signOut" />
@@ -454,7 +455,15 @@ watch([token, event], (_, __, cleanup) => {
               <div class="viewer-actions">
                 <PhotoPreference :key="`preference-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto" />
                 <PhotoConsent :key="`consent-${photo.photoVersionId}-${photo.subjectRevision}`"
-                  :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto" />
+                  :event-id="event.id" :photo="photo" :token="token" @refresh="refreshConsentPhoto">
+                  <template #preview>
+                    <div class="consent-photo-context">
+                      <PhotoThumbnail :event-id="event.id" :photo="photo" :token="token"
+                        :alt="`照片 ${activePhotoNumber} 的授权预览`" variant="context" />
+                      <strong>照片 {{ activePhotoNumber }}</strong>
+                    </div>
+                  </template>
+                </PhotoConsent>
               </div>
               <div class="inspector-subjects">
                 <PhotoSubjects :key="`subjects-${photo.photoVersionId}`" :event-id="event.id" :photo="photo" :token="token"

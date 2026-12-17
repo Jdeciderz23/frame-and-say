@@ -7,8 +7,9 @@ const props = defineProps<{
   photo: AlbumPhoto
   token: string
   alt: string
-  variant?: 'cover' | 'preview' | 'strip'
+  variant?: 'cover' | 'preview' | 'strip' | 'context'
 }>()
+const emit = defineEmits<{ dimensions: [width: number, height: number] }>()
 const url = ref('')
 const failed = ref(false)
 const retry = ref(0)
@@ -41,8 +42,10 @@ watch([
 
 <template>
   <div class="thumbnail" :class="variant && 'thumbnail-' + variant">
-    <img v-if="url && !failed" :src="url" :alt="alt" @error="failed = true" />
-    <span v-else-if="variant === 'strip'" aria-hidden="true">…</span>
+    <img v-if="url && !failed" :src="url" :alt="alt"
+      @load="emit('dimensions', ($event.currentTarget as HTMLImageElement).naturalWidth, ($event.currentTarget as HTMLImageElement).naturalHeight)"
+      @error="failed = true" />
+    <span v-else-if="variant === 'strip' || variant === 'context'" aria-hidden="true">…</span>
     <div v-else-if="failed" class="thumbnail-message">
       <p role="status">照片预览加载失败。</p>
       <button type="button" class="button retry" @click="retry++">重试缩略图</button>
@@ -58,8 +61,8 @@ watch([
   min-height: 110px;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  border-radius: 7px;
-  background: #e8eddc;
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
   color: var(--muted);
   font-size: .875rem;
 }
@@ -73,17 +76,17 @@ watch([
 
 .thumbnail-cover, .thumbnail-preview, .thumbnail-strip {
   border-radius: 0;
-  background: var(--photo-preview-background, #11161c);
-  color: var(--muted, #e8e0d6);
+  background: var(--photo-preview-background, var(--color-background-muted));
+  color: var(--color-text-secondary);
 }
 
 .thumbnail-cover { aspect-ratio: 16 / 8; }
 .thumbnail-cover img, .thumbnail-strip img { object-fit: cover; }
 .thumbnail-preview {
-  aspect-ratio: auto;
-  height: var(--viewer-preview-height, clamp(220px, 45svh, 420px));
+  min-height: 0;
+  aspect-ratio: var(--photo-ratio, 1.5);
 }
 .thumbnail-strip { min-height: 0; aspect-ratio: 4 / 3; }
+.thumbnail-context { min-height: 0; aspect-ratio: 3 / 2; }
 .thumbnail-message { display: grid; justify-items: center; gap: 8px; padding: 8px; }
-.retry { background: #fcfcf9; color: var(--accent); }
 </style>

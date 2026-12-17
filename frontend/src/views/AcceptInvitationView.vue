@@ -67,35 +67,30 @@ async function accept() {
 </script>
 
 <template>
-  <section class="events-page">
-    <header class="events-heading">
+  <section class="page-width is-compact">
+    <header class="page-heading">
       <h1>加入活动</h1>
     </header>
-    <div class="health-panel event-form">
-      <p v-if="!valid" role="alert">邀请链接不完整，请向活动发起人索取新链接。</p>
+    <div class="surface-panel form-stack">
+      <p v-if="!valid" class="error-message" role="alert">邀请链接不完整，请向活动发起人索取新链接。</p>
       <template v-else-if="eventId">
-        <p role="status">已加入活动。</p>
+        <p class="success-message" role="status">已加入活动。</p>
         <RouterLink :to="{ path: '/album', query: { event: eventId } }" replace class="button primary">打开活动相册</RouterLink>
       </template>
       <template v-else>
-        <form v-if="!token" class="event-form" @submit.prevent="connect">
+        <form v-if="!token" class="form-stack" @submit.prevent="connect">
           <label for="invite-token">本机联调令牌</label>
           <input id="invite-token" v-model="enteredToken" type="password" required autocomplete="off" />
           <button type="submit" class="button">连接联调身份</button>
         </form>
         <template v-else>
           <p v-if="error" class="error-message" role="alert">{{ error }}</p>
-          <button class="button primary" :disabled="busy" type="button" @click="accept">{{ busy ? '正在确认…' : '接受邀请' }}</button>
-          <button class="button" :disabled="busy" type="button" @click="disconnect">切换联调身份</button>
+          <div class="form-actions">
+            <button class="button primary" :disabled="busy" type="button" @click="accept">{{ busy ? '正在确认…' : '接受邀请' }}</button>
+            <button class="button" :disabled="busy" type="button" @click="disconnect">切换联调身份</button>
+          </div>
         </template>
       </template>
     </div>
   </section>
 </template>
-
-<style scoped>
-.events-page { max-width: 560px; margin: 0 auto; padding: 36px 16px; }
-.events-heading { margin-bottom: 16px; }
-.event-form { display: grid; gap: 12px; justify-items: start; }
-input { min-height: 44px; max-width: 100%; font: inherit; }
-</style>

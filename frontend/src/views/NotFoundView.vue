@@ -1,7 +1,9 @@
 <template>
-  <section class="health-page">
-    <p class="eyebrow">404</p><h1>这里还没有页面。</h1>
-    <p class="health-description">检查地址，或回到项目首页继续。</p>
-    <RouterLink to="/" class="button primary">返回首页</RouterLink>
+  <section class="page-width is-compact">
+    <div class="surface-panel">
+      <h1>页面未找到</h1>
+      <p class="muted">请检查地址，或回到首页。</p>
+      <div class="form-actions"><RouterLink to="/" class="button primary">返回首页</RouterLink></div>
+    </div>
   </section>
 </template>

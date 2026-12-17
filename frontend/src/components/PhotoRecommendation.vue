@@ -99,19 +99,10 @@ async function calculate() {
 </template>
 
 <style scoped>
-.recommendation { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
+.recommendation { display: grid; gap: var(--spacing-3); padding: var(--spacing-4); border: 1px solid var(--line); border-radius: var(--radius-element); background: var(--color-background-card); }
 .recommendation form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
 .recommendation label { display: block; margin-bottom: 4px; }
-.recommendation input {
-  width: 7em;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  color: inherit;
-  background: #fcfcf9;
-  font: inherit;
-}
+.recommendation input { width: 7em; }
 .recommendation :is(ul, ol) { margin: 0; padding-inline-start: 1.5rem; }
 .recommendation a { text-decoration: underline; }
 .recommendation summary { width: fit-content; cursor: pointer; font-weight: 650; }

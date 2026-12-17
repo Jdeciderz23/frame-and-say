@@ -109,7 +109,7 @@ void loadPreference()
 <style scoped>
 .preference { display: grid; gap: 8px; align-content: start; }
 .preference > p, .preference-panel > p { font-size: .875rem; }
-.preference-panel { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--viewer-surface); }
+.preference-panel { display: grid; gap: var(--spacing-2); padding: var(--spacing-3); border-radius: var(--radius-element); background: var(--color-background-muted); }
 .rating-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .rating-options button { min-height: 44px; padding-inline: 12px; }
 .rating-options button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--accent); }
