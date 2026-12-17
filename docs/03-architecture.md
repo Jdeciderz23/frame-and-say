@@ -68,39 +68,123 @@ flowchart LR
 
 ## 数据实体与授权接口
 
-下图对应 [Flyway V1–V9 迁移](../backend/src/main/resources/db/migration/)。实线连接有外键约束的表，其中多组复合外键同时校验活动归属。虚线标出应用按标识核对的关联。
+本节是数据库 ER 图的维护入口。主线使用 [Flyway V1–V9](../backend/src/main/resources/db/migration/)。图中带 `_V10`、`_V11` 的表对应尚待合入的迁移，后缀用于区分主线和候选结构。关系上的 `FK` 表示数据库外键，`应用` 表示按标识在应用层关联。连线样式表示父表主键是否构成子表主键的一部分，外键以关系标签为准。
 
 ```mermaid
 erDiagram
-  events ||--o{ event_members : contains
-  events ||--o{ photos : contains
-  events ||..o| event_creation_requests : created_with_key
-  event_members |o..o{ photos : uploads
-  photos {
-    varchar uploader_id "V5，旧照片可为空"
-    timestamp deleted_at "V6，删除获批时填写"
+  events ||--o{ event_members : "FK 活动成员"
+  events ||..o{ photos : "FK 活动照片"
+  events |o..o| event_creation_requests : "应用 创建重放"
+  event_members |o..o{ photos : "应用 上传成员"
+  photos ||..o{ photo_versions : "FK 同活动版本"
+  photos ||--o| photo_deletion_requests : "FK 同活动删除申请"
+  photo_versions ||--o{ photo_subjects : "FK 同活动版本"
+  event_members ||..o{ photo_subjects : "FK 同活动出镜成员"
+  photo_versions ||--o{ photo_preferences : "FK 同活动版本"
+  event_members ||..o{ photo_preferences : "FK 同活动评分成员"
+  photo_subjects ||--o{ photo_consents : "FK 精确出镜条目"
+  events ||..o{ confirmed_selections : "FK 活动清单"
+  confirmed_selections ||--o{ confirmed_selection_items : "FK 清单条目"
+  photo_versions |o..o{ confirmed_selection_items : "应用 复核版本"
+  photo_versions ||--o{ photo_subject_corrections : "FK 同活动版本"
+  event_members ||..o{ photo_subject_corrections : "FK 同活动报告人"
+  event_members ||..o{ photo_subject_corrections : "FK 同活动被报告人"
+  event_members ||..o{ event_invitations : "FK 创建成员"
+  event_members |o..o{ event_invitations : "FK 领取成员"
+  oidc_accounts_V10 |o..o{ event_members : "应用 正式账号"
+  oidc_accounts_V10 |o..o| account_suspensions : "应用 暂停目标"
+  events ||--o{ recommendation_results_V11 : "FK 活动推荐"
+  recommendation_results_V11 ||--o{ recommendation_selected_versions_V11 : "FK 推荐版本条目"
+  recommendation_results_V11 ||--o{ recommendation_reasons_V11 : "FK 推荐原因汇总"
+  photo_versions |o..o{ recommendation_selected_versions_V11 : "应用 推荐版本"
+  events {
+    varchar id PK
+    varchar name
+    integer desired_photo_count
   }
-  photos ||--|{ photo_versions : versions
-  photos ||--o| photo_deletion_requests : deletion_request
-  photo_versions ||--o{ photo_subjects : roster
-  event_members ||--o{ photo_subjects : appears
-  photo_versions ||--o{ photo_preferences : rated
-  event_members ||--o{ photo_preferences : rates
-  photo_subjects ||--o{ photo_consents : decides
-  events ||--o{ confirmed_selections : confirms
-  confirmed_selections ||--|{ confirmed_selection_items : fixes
-  photo_versions |o..o{ confirmed_selection_items : reviewed_version
+  event_members {
+    varchar event_id PK, FK
+    varchar user_id PK
+    varchar role
+  }
+  photos {
+    varchar id PK
+    varchar event_id FK
+    varchar uploader_id "旧照片可为空"
+    timestamp deleted_at
+  }
+  photo_versions {
+    varchar id PK
+    varchar photo_id FK
+    varchar event_id FK
+    integer version_number
+    varchar media_type
+    bigint subject_revision
+    boolean roster_confirmed
+  }
+  photo_subjects {
+    varchar photo_version_id PK, FK
+    bigint subject_revision PK
+    varchar user_id PK, FK
+    varchar event_id FK
+  }
+  photo_preferences {
+    varchar photo_version_id PK, FK
+    varchar user_id PK, FK
+    varchar event_id FK
+    smallint preference_value
+  }
+  photo_consents {
+    varchar photo_version_id PK, FK
+    bigint subject_revision PK, FK
+    varchar user_id PK, FK
+    varchar purpose PK
+    varchar decision
+  }
+  confirmed_selections {
+    varchar id PK
+    varchar event_id FK
+    varchar purpose
+  }
   confirmed_selection_items {
-    integer sort_order
+    varchar selection_id PK, FK
+    integer sort_order PK
     varchar photo_id
     varchar photo_version_id
     bigint subject_revision
   }
-  photo_versions ||--o{ photo_subject_corrections : receives
-  event_members ||--o{ photo_subject_corrections : reports
-  event_members ||--o{ photo_subject_corrections : concerns
-  event_members ||--o{ event_invitations : creates
-  event_members |o--o{ event_invitations : accepts
+  event_creation_requests {
+    varchar actor_id PK
+    varchar request_key PK
+    varchar event_id
+    varchar name
+    integer desired_photo_count
+  }
+  photo_deletion_requests {
+    varchar photo_id PK, FK
+    varchar event_id FK
+    varchar requested_by
+    timestamp requested_at
+    varchar processed_by
+    timestamp processed_at
+  }
+  photo_subject_corrections {
+    varchar photo_version_id PK, FK
+    bigint subject_revision PK
+    varchar reporter_id PK, FK
+    varchar user_id PK, FK
+    varchar event_id FK
+    boolean include_subject
+  }
+  event_invitations {
+    varchar id PK
+    varchar event_id FK
+    varchar created_by FK
+    char token_digest UK
+    timestamp expires_at
+    boolean revoked
+    varchar accepted_by FK
+  }
   account_suspensions {
     varchar target_user_id PK
     varchar actor_user_id
@@ -108,11 +192,78 @@ erDiagram
     varchar result
     timestamp occurred_at
   }
+  oidc_accounts_V10 {
+    varchar user_id PK
+    char identity_digest UK
+    varchar display_name
+  }
+  recommendation_results_V11 {
+    varchar event_id PK, FK
+    varchar purpose PK
+    integer requested_count
+    boolean complete
+    integer eligible_photo_count
+    double minimum_member_utility
+    double total_member_utility
+    varchar eligibility_fingerprint
+  }
+  recommendation_selected_versions_V11 {
+    varchar event_id PK, FK
+    varchar purpose PK, FK
+    integer sort_order PK
+    varchar photo_version_id
+  }
+  recommendation_reasons_V11 {
+    varchar event_id PK, FK
+    varchar purpose PK, FK
+    varchar reason_code PK
+    integer photo_count
+  }
 ```
 
-V3 的清单固定用途，每个条目保留照片、精确版本、名单修订与顺序。导出时用这些标识重新核实整单。V4 的创建请求以操作者和请求键去重。V5 起新上传的照片记录上传成员，旧照片可以缺少上传者。V6 每张照片最多有一条删除申请。
+### 键与应用约束
 
-V7 把成员报告的纠错建议与正式出镜条目分表保存。V8 的邀请通过活动成员关联创建者及领取者，尚未领取时领取者为空。V9 的暂停记录以目标账号为主键，处置人来自系统管理员配置，管理权限独立于活动成员关系。
+| 关系 | 数据库约束 | 应用规则 |
+|---|---|---|
+| 活动与成员 | `event_members` 主键 `(event_id, user_id)`，`event_id` 外键指向活动，`role` 限发起人和参与者。 | 创建活动时同时写入发起人成员关系。版本、名单、评分和纠错都在活动范围内访问。 |
+| 照片与版本 | `photos` 唯一键 `(id, event_id)`，`photo_versions` 唯一键 `(photo_id, version_number)` 及 `(id, event_id)`。版本以 `(photo_id, event_id)` 关联所属照片。数据库允许一张照片有零到多个版本。 | 上传同时创建首版，浏览默认读最新版本。上传者按 `(event_id, uploader_id)` 查成员，旧照片允许 `uploader_id` 为空。 |
+| 版本与名单修订 | 当前修订保存在 `photo_versions.subject_revision`。`photo_subjects` 按 `(photo_version_id, subject_revision, user_id)` 去重，并以复合外键确认版本和成员同属一场活动。 | 名单按版本确认和递增修订。空名单也可确认，此时该修订没有出镜条目。应用按当前修订读取名单、处理纠错和校验写入。 |
+| 成员与评分 | `photo_preferences` 主键 `(photo_version_id, user_id)`，复合外键校验版本与成员属于同一活动，评分限定为 `-1`、`0`、`1`。 | 成员只写本人的版本评分。`0` 是已评中性，缺少记录表示未评。 |
+| 出镜条目与授权 | `photo_consents` 主键 `(photo_version_id, subject_revision, user_id, purpose)`，前三列外键指向精确出镜条目。用途限定为 `INTERNAL_SHARE` 或 `PUBLIC_POST`，决定限定为 `ALLOW` 或 `DENY`。 | 仅当前名单中的本人可提交决定。未写入表示待定，换版本、换修订和换用途均按各自的记录判定。 |
+| 最终清单与条目 | `confirmed_selections` 按 `id` 标识清单并存活动与用途。条目主键 `(selection_id, sort_order)`，唯一键 `(selection_id, photo_id)`。照片、版本、修订为留存标识，条目只有 `selection_id` 外键。 | 确认时至少提交一项，记录复核过的精确版本与名单修订。导出在读取图片前和打包后复核，任一项的版本、名单、授权等条件失效时整单返回 `409`。 |
+| V10 正式账号 | `oidc_accounts.user_id` 为内部账号主键，`identity_digest` 唯一。活动成员和暂停记录的用户 ID 继续独立保存。 | 以已验证的发行者和主体映射同一内部账号，保留演示环境已有的成员 ID。 |
+| V11 推荐结果与条目 | 结果主键 `(event_id, purpose)`，两个子表分别按 `(event_id, purpose, sort_order)` 和 `(event_id, purpose, reason_code)` 标识行。两个子表均以 `(event_id, purpose)` 关联结果并随父行级联删除。 | 每个活动及用途保存最近一次生成的结果。版本 ID 为快照引用，读取时比较当前资格指纹以识别过期。 |
+
+V4 的创建请求以操作者和请求键去重，并存原始输入以便重放检查。V6 的删除申请以 `photo_id` 为主键，数据库限制每张照片至多一条。V7 的纠错建议由版本、修订、报告人和被报告人共同标识。V8 的邀请令牌摘要唯一，创建者和可空的领取者分别以活动内成员复合外键校验。V9 的暂停记录以目标账号为主键，处置权限来自系统管理员配置。
+
+### 三范式核对与推荐快照
+
+以同一活动的成员 A 和同一照片的版本 V1、V2 为例。V1 的名单修订 1 中，A 可以评 `0`、群内分享选 `ALLOW`、公开发布选 `DENY`。评分和授权各行只保存一个值，满足第一范式。评分依赖 `(photo_version_id, user_id)` 整个键，授权决定依赖版本、名单修订、成员和用途整个键，满足第二范式对这两个业务值的要求。评分及授权决定无需复制成员姓名或照片属性，避免这些非键属性的传递依赖。V2 有自己的评分，V1 修订 2 下的授权也需重新判断或提交。
+
+物理表有为一致性保留的冗余列。`photo_versions.event_id` 可通过所属照片推出，属于传递依赖。名单、评分和纠错表的 `event_id` 可由主键中的版本 ID 推出，属于部分依赖。这些列支持同活动复合外键，防止把其他活动的成员写进该版本。清单条目同时保留 `photo_id` 与 `photo_version_id`，以便约束同一清单每张照片只出现一次，并留下复核时的标识。幂等表保存的是创建时输入，活动目标数后来修改时，重放仍以该输入为准。
+
+在 V11 中，`events.desired_photo_count` 是活动保存的默认目标，`recommendation_results.requested_count` 是本次生成实际传入的目标。比如活动默认目标为 3，某用途只有 2 张可选时，首次生成可记录请求 3、选 2、缺 1。发起人用临时目标 2 重算后，同一活动和用途的快照记录请求 2、选 2、已完整，活动默认仍为 3。生成时事务内保存有序版本、原因统计和资格指纹，成员读取这次实际结果。重算与最终清单的确认是两项独立写入。 [推荐契约与迁移 PR #96](https://github.com/Jdeciderz23/frame-and-say/pull/96)
+
+### 迁移升级核对
+
+| 版本 | 复核提交与状态 |
+|---|---|
+| V1–V9 | 主线 `9b0c701`，作为已安装数据库和旧版 API 的基线。 |
+| V10 `oidc_accounts` | [PR #98](https://github.com/Jdeciderz23/frame-and-say/pull/98) `a272e20`，待合入。新建正式账号表，已有活动、照片和演示成员无需回填。 |
+| V11 `recommendation_results` 及子表 | [PR #96](https://github.com/Jdeciderz23/frame-and-say/pull/96) `48c7b6a`，待合入。新建结果、所选版本和原因三张表。 |
+
+已有库先应用 V10 再应用 V11，也可在同一发布中按版本顺序应用。全新库按 V1–V11 初始化。Flyway 默认关闭乱序迁移，发布前检查包内同时具备所需的前序版本与原有迁移文件。合入后以最终主线打包，再在项目的 MySQL 8.4 Compose 环境复验空库初始化和保留数据升级。 [Flyway 的乱序迁移设置](https://documentation.red-gate.com/flyway/reference/configuration/flyway-namespace/flyway-out-of-order-setting)
+
+**2026-12-17 迁移复测**　Windows、Java 21、Flyway 11.7.2，使用 H2 2.3.232 文件库及 `MODE=MySQL`。以 `9b0c701` 的 `demo` 应用验证旧接口。保留包内的 `classpath:db/migration`，通过额外的 Flyway `filesystem:` 位置加入上表两份 PR 的原始 SQL。以下结果覆盖候选迁移与旧接口的兼容性。
+
+| 场景 | 实测结果 |
+|---|---|
+| 已有数据升级 | 先在 V9 通过 API 创建目标为 3 的活动、成员、照片和首版。保留数据库文件和私有图片目录，依次加入 V10、V11 并重启。每步均通过就绪探针，活动列表、照片列表和版本历史响应保持一致，缩略图响应及磁盘原图的 SHA-256 与升级前一致，匿名读取缩略图仍返回 `401`。V1–V9 的已安装校验和保持一致，新表存在。 |
+| 空库初始化 | 同时提供 V10、V11 后，以全新的 H2 文件启动。Flyway 依序成功安装 V1–V11，新增四张表存在，就绪探针正常，活动列表为空。 |
+
+唐独彪在 #96 的集成验证另覆盖 V11 主键、用途限制、复合外键和级联删除。最终主线与 MySQL Compose 的组合结果待合入后复验。 [#102 迁移核对记录](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7726935667)
+
+### 接口走查
 
 | 操作与写入方 | 可验证的 API 示例与可见范围 |
 |---|---|
