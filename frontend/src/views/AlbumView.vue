@@ -2,6 +2,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { albumError, listEvents, listPhotos, localTokenKey, type AlbumEvent, type AlbumPhoto } from '../api/album'
+import { useBrowserSession } from '../api/browserSession'
 import type { Purpose } from '../api/consent'
 import { resolveVersion } from '../api/photoVersions'
 import PhotoThumbnail from '../components/PhotoThumbnail.vue'
@@ -14,10 +15,15 @@ import PhotoConsent from '../components/PhotoConsent.vue'
 import EventShareProgress from '../components/EventShareProgress.vue'
 import ConfirmedSelections from '../components/ConfirmedSelections.vue'
 import PhotoUploadForm from '../components/PhotoUploadForm.vue'
+import BrowserLogin from '../components/BrowserLogin.vue'
 
 const route = useRoute()
 const router = useRouter()
-const token = ref(sessionStorage.getItem(localTokenKey) ?? '')
+const browser = useBrowserSession()
+const demo = computed(() => browser.value?.oidcEnabled === false)
+const enteredDemoToken = ref(sessionStorage.getItem(localTokenKey) ?? '')
+const token = computed(() => demo.value ? enteredDemoToken.value : '')
+const activeId = computed(() => demo.value ? token.value : browser.value?.userId)
 const enteredToken = ref('')
 const events = ref<AlbumEvent[]>([])
 const photos = ref<AlbumPhoto[]>([])
@@ -56,7 +62,7 @@ const activePhotoNumber = computed(() => activePhoto.value ? photos.value.indexO
 const photoHeading = useTemplateRef<HTMLHeadingElement>('photoHeading')
 const albumHeading = useTemplateRef<HTMLHeadingElement>('albumHeading')
 
-watch([() => route.fullPath, token], () => {
+watch([() => route.fullPath, activeId], () => {
   consentRefreshPath = undefined
 }, { flush: 'sync' })
 
@@ -69,14 +75,14 @@ function connect() {
   const nextToken = enteredToken.value.trim()
   if (!nextToken) return
   sessionStorage.setItem(localTokenKey, nextToken)
-  token.value = nextToken
+  enteredDemoToken.value = nextToken
   enteredToken.value = ''
   eventsRetry.value++
 }
 
 function disconnect() {
   sessionStorage.removeItem(localTokenKey)
-  token.value = ''
+  enteredDemoToken.value = ''
   enteredToken.value = ''
 }
 
@@ -100,18 +106,18 @@ function updatePhotoVersion(photo: AlbumPhoto) {
   }
 }
 
-watch([event, token, photosLoading, photosError, photoKey, versionKey, activePhoto, versionLinkRetry],
-  async ([currentEvent, currentToken, loading, loadError, id, explicitVersion, matched], _, cleanup) => {
+watch([event, activeId, photosLoading, photosError, photoKey, versionKey, activePhoto, versionLinkRetry],
+  async ([currentEvent, identity, loading, loadError, id, explicitVersion, matched], _, cleanup) => {
     const controller = new AbortController()
     cleanup(() => controller.abort())
     resolvingVersion.value = false
     versionLinkError.value = ''
-    if (!currentEvent || !currentToken || loading || loadError || !id || explicitVersion || matched?.photoId === id) return
+    if (!currentEvent || !identity || loading || loadError || !id || explicitVersion || matched?.photoId === id) return
 
     // Older album links put a version ID in "photo". Resolve historical IDs within this event.
     resolvingVersion.value = true
     try {
-      const photo = matched ?? (await resolveVersion(currentEvent.id, id, currentToken, controller.signal)).photo
+      const photo = matched ?? (await resolveVersion(currentEvent.id, id, token.value, controller.signal)).photo
       if (!controller.signal.aborted) {
         await router.replace({ query: { ...route.query, photo: photo.photoId, version: id } })
       }
@@ -122,18 +128,18 @@ watch([event, token, photosLoading, photosError, photoKey, versionKey, activePho
     }
   }, { immediate: true })
 
-watch([token, eventsRetry], async ([currentToken], _, cleanup) => {
+watch([activeId, eventsRetry], async ([identity], _, cleanup) => {
   const controller = new AbortController()
   targetSession = controller
   targetEditors.clear()
   cleanup(() => controller.abort())
   events.value = []
   eventsError.value = ''
-  eventsLoading.value = Boolean(currentToken)
-  if (!currentToken) return
+  eventsLoading.value = Boolean(identity)
+  if (!identity) return
 
   try {
-    const result = await listEvents(currentToken, controller.signal)
+    const result = await listEvents(token.value, controller.signal)
     if (!controller.signal.aborted) events.value = result
   } catch (error) {
     if (!controller.signal.aborted) eventsError.value = albumError(error)
@@ -147,8 +153,8 @@ async function refreshPhotos() {
   const currentToken = token.value
   const currentEvent = event.value
   photosError.value = ''
-  photosLoading.value = Boolean(currentToken && currentEvent)
-  if (!currentToken || !currentEvent) return false
+  photosLoading.value = Boolean(activeId.value && currentEvent)
+  if (!activeId.value || !currentEvent) return false
   const controller = new AbortController()
   photosRequest = controller
 
@@ -181,7 +187,7 @@ function refreshConsentPhoto() {
   return refreshPhotos()
 }
 
-watch([token, event], (_, __, cleanup) => {
+watch([activeId, event], (_, __, cleanup) => {
   cleanup(() => photosRequest?.abort())
   photos.value = []
   progressPurpose.value = 'INTERNAL_SHARE'
@@ -193,7 +199,8 @@ watch([token, event], (_, __, cleanup) => {
   <section class="album-page">
     <h1>活动相册</h1>
     <div class="album-connection">
-      <form v-if="!token || eventsError" @submit.prevent="connect">
+      <BrowserLogin v-if="!demo" />
+      <form v-else-if="!token || eventsError" @submit.prevent="connect">
         <label for="album-token">本机联调令牌</label>
         <p class="muted">仅用于合成数据联调。关闭标签页后需重新连接。</p>
         <div class="album-actions">
@@ -211,7 +218,7 @@ watch([token, event], (_, __, cleanup) => {
       <p class="error-message" role="alert">{{ eventsError }}</p>
       <button class="button secondary" type="button" @click="eventsRetry++">重试活动列表</button>
     </div>
-    <p v-else-if="token && !events.length">当前身份没有可访问的活动。</p>
+    <p v-else-if="activeId && !events.length">当前身份没有可访问的活动。</p>
     <template v-else-if="events.length">
       <label for="album-event">活动</label>
       <select id="album-event" :value="event?.id ?? ''" @change="chooseEvent(($event.target as HTMLSelectElement).value)">
