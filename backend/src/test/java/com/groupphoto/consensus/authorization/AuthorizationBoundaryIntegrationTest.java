@@ -228,6 +228,65 @@ class AuthorizationBoundaryIntegrationTest {
     }
 
     @Test
+    void ordinaryMemberReadsOnlyTheOrganizersGeneratedRecommendation() throws Exception {
+        Photo second = upload(shared.eventId(), ORGANIZER);
+        roster(second, ORGANIZER, 0, "participant").andExpect(status().isOk());
+        decide(shared, PARTICIPANT, 1, Purpose.INTERNAL_SHARE, "ALLOW").andExpect(status().isNoContent());
+        decide(second, PARTICIPANT, 1, Purpose.INTERNAL_SHARE, "ALLOW").andExpect(status().isNoContent());
+        score(shared, ORGANIZER, 1);
+        score(shared, PARTICIPANT, 0);
+        score(second, ORGANIZER, 0);
+        score(second, PARTICIPANT, 1);
+
+        // 已保存活动目标后、发起人尚未生成任何推荐时，成员看不到空态结果。
+        setTarget(ORGANIZER, 3).andExpect(status().isNoContent());
+        readSelection(PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isNotFound());
+
+        // 发起人按 (+1,0)/(0,+1) 的两张可选照片、目标 2 生成：最低效用 1、总效用 2。
+        recommend(ORGANIZER, 2, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestedCount").value(2))
+                .andExpect(jsonPath("$.complete").value(true))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(2))
+                .andExpect(jsonPath("$.metrics.minimumMemberUtility").value(1.0))
+                .andExpect(jsonPath("$.metrics.totalMemberUtility").value(2.0));
+
+        // 成员读到的与发起人生成的一致，且不含任何成员身份。
+        var memberView = body(readSelection(PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.purpose").value("INTERNAL_SHARE"))
+                .andExpect(jsonPath("$.requestedCount").value(2))
+                .andExpect(jsonPath("$.complete").value(true))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(2))
+                .andExpect(jsonPath("$.metrics.minimumMemberUtility").value(1.0))
+                .andExpect(jsonPath("$.metrics.totalMemberUtility").value(2.0))
+                .andExpect(jsonPath("$.reasons.length()").value(0))
+                .andExpect(jsonPath("$.stale").value(false)));
+        assertThat(memberView.toString()).doesNotContain("participant", "organizer");
+
+        // 发起人改用临时目标 1（≠活动目标 3）重新生成，成员读到的目标与选片随之更新。
+        recommend(ORGANIZER, 1, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestedCount").value(1))
+                .andExpect(jsonPath("$.complete").value(true))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(1));
+        readSelection(PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestedCount").value(1))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(1))
+                .andExpect(jsonPath("$.stale").value(false));
+
+        // 另一用途尚未生成，两个用途各自独立。
+        readSelection(PARTICIPANT, Purpose.PUBLIC_POST).andExpect(status().isNotFound());
+
+        // 成员只能读，不能生成或重算。
+        recommend(PARTICIPANT, 1, Purpose.INTERNAL_SHARE).andExpect(status().isForbidden());
+
+        // 资格变化（撤回授权）后，成员读到的旧结果标记为失效，但仍可查看发起人生成的内容。
+        decide(shared, PARTICIPANT, 1, Purpose.INTERNAL_SHARE, "DENY").andExpect(status().isNoContent());
+        readSelection(PARTICIPANT, Purpose.INTERNAL_SHARE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.stale").value(true))
+                .andExpect(jsonPath("$.requestedCount").value(1))
+                .andExpect(jsonPath("$.selectedPhotoVersionIds.length()").value(1));
+    }
+
+    @Test
     void aRemovedSubjectCannotReuseOldOrCurrentRevisionPermission() throws Exception {
         decide(shared, PARTICIPANT, 1, Purpose.PUBLIC_POST, "ALLOW").andExpect(status().isNoContent());
         roster(shared, ORGANIZER, 1, "organizer").andExpect(status().isOk());
@@ -347,6 +406,17 @@ class AuthorizationBoundaryIntegrationTest {
         var request = json.createObjectNode().put("count", count).put("purpose", purpose.name());
         return mvc.perform(post("/api/events/{event}/selections", shared.eventId())
                 .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON).content(request.toString()));
+    }
+
+    private ResultActions readSelection(String token, Purpose purpose) throws Exception {
+        return mvc.perform(get("/api/events/{event}/selections", shared.eventId())
+                .param("purpose", purpose.name()).header(HttpHeaders.AUTHORIZATION, token));
+    }
+
+    private ResultActions setTarget(String token, int count) throws Exception {
+        return mvc.perform(put("/api/events/{event}/selection-target", shared.eventId())
+                .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"desiredPhotoCount\":" + count + "}"));
     }
 
     private void eligible(Photo photo, Purpose purpose, Reason reason) {

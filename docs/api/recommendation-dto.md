@@ -4,6 +4,8 @@
 
 活动发起人通过 [`POST /api/events/{eventId}/selections`](openapi.yaml) 提交 `count` 与 `purpose`，得到当前候选、偏好与授权条件下的 `Selection`。活动相册的「推荐选片」可以从已保存的活动目标取初始值，也可以在表单中为本次计算指定数量。查看结果时可展开入选理由。清单确认和导出仍按各自接口复核。
 
+普通成员在「入选理由」通过 [`GET /api/events/{eventId}/selections`](openapi.yaml) 读取发起人对该用途最近一次生成的推荐。成员可以切换用途、刷新和查看汇总解释。只有发起人可以生成或重算。页面保留生成时的评分汇总，不展示个人授权决定。
+
 本文件定义“应用用例交给算法什么”和“算法能返回什么”：先列当前可用的能力，再给出输入/输出契约、待确认的规则与验证方法。推荐流程的顺序图见 [models/recommendation-sequence.md](../../models/recommendation-sequence.md)。
 
 ## 当前可用的能力
@@ -84,7 +86,7 @@
 | `AUTHORIZATION_REQUIRED` | `CONSENT_DENIED` + `CONSENT_PENDING` 的照片数量 |
 | `INSUFFICIENT_CANDIDATES` | `shortfall` |
 
-`SelectionResult` 与 OpenAPI 的 `Selection` 结构一致：`purpose`、`selectedPhotoVersionIds`、`requestedCount`、`complete`、`reasons`、`metrics`。`purpose` 回填本次选片的授权用途（`INTERNAL_SHARE` / `PUBLIC_POST`）：同一套候选与评分在两个用途下选片序列相同，但用途是选片记录的归属，结果必须显式保留，调用方据此区分归属（#12）。JSON 响应始终包含 `metrics` 对象。未计算的效用在 Java 中为 `null`，序列化时省略对应字段。
+`SelectionResult` 与 OpenAPI 的 `Selection` 结构一致：`purpose`、`selectedPhotoVersionIds`、`requestedCount`、`complete`、`reasons`、`metrics` 与 `stale`。其中 `POST` 生成接口固定返回 `stale: false`，`GET` 只读接口在候选版本、名单修订或当前用途的资格结论变化时返回 `stale: true`。`purpose` 回填本次选片的授权用途（`INTERNAL_SHARE` / `PUBLIC_POST`）：相同的合格候选与评分会产生相同的选片序列，但用途是选片记录的归属，结果必须显式保留，调用方据此区分归属（#12）。JSON 响应始终包含 `metrics` 对象（含 `eligiblePhotoCount`）。未计算的效用在 Java 中为 `null`，序列化时省略对应字段。
 
 ## 模拟数据
 
@@ -119,7 +121,7 @@
 ## 运行
 
 ```sh
-./scripts/maven.sh -B test -Dtest='AuthorizationBoundaryIntegrationTest,SelectionInputValidatorTest,CandidateFilterTest,SelectionResultSerializationTest,FairSelectorTest'
+./scripts/maven.sh -B test -Dtest='AuthorizationBoundaryIntegrationTest,RecommendationIntegrationTest,SelectionInputValidatorTest,CandidateFilterTest,SelectionResultSerializationTest,FairSelectorTest'
 ./scripts/check.sh
 ```
 
@@ -131,8 +133,160 @@
 
 | 需求 | 结果 |
 | --- | --- |
-| [#36](https://github.com/Jdeciderz23/frame-and-say/issues/36) | 「查看入选理由」显示最低成员效用 1、总效用 2，可按评分复算。 |
+| [#36](https://github.com/Jdeciderz23/frame-and-say/issues/36) | 「查看入选理由」显示最低成员效用 1、总效用 2，可按评分复算；普通成员只读查看发起人最近一次生成结果，不披露个人授权决定。 |
 | [#37](https://github.com/Jdeciderz23/frame-and-say/issues/37) | 群内目标 3 张，选 2 张、缺 1 张、授权受限 2 张。响应只有公开原因码和数量。 |
-| [#38](https://github.com/Jdeciderz23/frame-and-say/issues/38) | 本次目标改为 2 张，重算后返回同一组合和顺序，状态为完整。活动已保存的目标仍为 3 张。 |
+| [#38](https://github.com/Jdeciderz23/frame-and-say/issues/38) | 本次目标改为 2 张，重算后返回同一组合和顺序，状态为完整。活动已保存的目标仍为 3 张，已确认清单保持原值。 |
 
-使用 Windows、Chromium、Vite 和 Java 21/H2 复现。同一接口的集成测试也覆盖切换用途、当前版本更新、普通成员和匿名身份的边界。[目标 3 张截图](../design/assets/recommendation-375.png) · [重算目标 2 张截图](../design/assets/recommendation-recalculation-375.png) · [集成测试](../../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java)
+使用 Windows、Chromium、Vite 和 Java 21/H2 复现。同一接口的集成测试也覆盖切换用途、当前版本更新、普通成员、匿名身份、并发生成与 V9→V10→V11 升级边界。[目标 3 张截图](../design/assets/recommendation-375.png) · [重算目标 2 张截图](../design/assets/recommendation-recalculation-375.png) · [授权边界测试](../../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java) · [推荐全链路与并发测试](../../backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java)
+
+<a id="recommendation-contract-examples"></a>
+
+## 可重复演示的请求与响应样例（#102）
+
+以下样例沿用上方四候选场景（活动已保存目标 `desiredPhotoCount = 3`，已存在两张合格照片的群内确认清单；`v1`、`v2` 为群内合格版本，两位成员评分分别为 `(+1, 0)` 与 `(0, +1)`；`v3` 待确认、`v4` 高分 `(+1, +1)` 被拒）。其中 `{E}` 为活动 ID，`<ORG>` 与 `<MEM>` 分别为发起人和普通成员的认证凭据。
+
+### 1. 尚未生成：成员只读返回 `404`
+
+```http
+GET /api/events/{E}/selections?purpose=INTERNAL_SHARE
+Authorization: Bearer <MEM>
+```
+
+```http
+HTTP/1.1 404 Not Found
+Content-Type: application/problem+json
+
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "detail": "The organizer has not generated a recommendation for this purpose",
+  "instance": "/api/events/{E}/selections"
+}
+```
+
+成员看到「发起人尚未生成该用途的推荐」。发起人生成后，成员点「刷新推荐」即可按当前用途读取。
+
+### 2. 发起人生成推荐（目标 3 张，候选不足）
+
+```http
+POST /api/events/{E}/selections
+Authorization: Bearer <ORG>
+Content-Type: application/json
+
+{"count": 3, "purpose": "INTERNAL_SHARE"}
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "purpose": "INTERNAL_SHARE",
+  "selectedPhotoVersionIds": ["<v1>", "<v2>"],
+  "requestedCount": 3,
+  "complete": false,
+  "reasons": [
+    {"code": "AUTHORIZATION_REQUIRED", "photoCount": 2},
+    {"code": "INSUFFICIENT_CANDIDATES", "photoCount": 1}
+  ],
+  "metrics": {
+    "eligiblePhotoCount": 2,
+    "minimumMemberUtility": 1.0,
+    "totalMemberUtility": 2.0
+  },
+  "stale": false
+}
+```
+
+响应不包含 `v3`、`v4` 或任何成员身份，仅给出公开原因码和汇总数量；结果按 `(event_id, purpose)` 落入 V11 推荐表。普通成员调用同一 `POST` 端点返回 `403 Forbidden`。
+
+### 3. 成员只读查看最近一次生成结果
+
+```http
+GET /api/events/{E}/selections?purpose=INTERNAL_SHARE
+Authorization: Bearer <MEM>
+```
+
+返回与步骤 2 相同的 `200 OK` JSON 汇总（`requestedCount: 3`、`complete: false`、`stale: false`）。另一用途 `GET /api/events/{E}/selections?purpose=PUBLIC_POST` 相互独立，尚未生成时仍返回 `404`。
+
+### 4. 发起人以临时目标 2 张重算（≠ 活动默认值 3）
+
+```http
+POST /api/events/{E}/selections
+Authorization: Bearer <ORG>
+Content-Type: application/json
+
+{"count": 2, "purpose": "INTERNAL_SHARE"}
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "purpose": "INTERNAL_SHARE",
+  "selectedPhotoVersionIds": ["<v1>", "<v2>"],
+  "requestedCount": 2,
+  "complete": true,
+  "reasons": [
+    {"code": "AUTHORIZATION_REQUIRED", "photoCount": 2}
+  ],
+  "metrics": {
+    "eligiblePhotoCount": 2,
+    "minimumMemberUtility": 1.0,
+    "totalMemberUtility": 2.0
+  },
+  "stale": false
+}
+```
+
+重算覆盖 `(E, INTERNAL_SHARE)` 的推荐记录，缺口归零（不再输出 `INSUFFICIENT_CANDIDATES`，仅保留被排除的 `AUTHORIZATION_REQUIRED: 2`），且**不改变**活动已保存目标（`GET /api/events` 读回 `desiredPhotoCount = 3`），也**不改变**已确认清单（`GET /api/events/{E}/confirmed-selections` 保持原值）。成员再次 `GET` 读到 `requestedCount: 2`、`complete: true`、`stale: false`。
+
+### 5. 撤回许可后成员重读识别失效（`stale: true`）
+
+成员在照片页将 `v1` 的群内分享改为拒绝并保存。返回相册后，页面按当前选择的用途重新读取。
+
+```http
+GET /api/events/{E}/selections?purpose=INTERNAL_SHARE
+Authorization: Bearer <MEM>
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "purpose": "INTERNAL_SHARE",
+  "selectedPhotoVersionIds": ["<v1>", "<v2>"],
+  "requestedCount": 2,
+  "complete": true,
+  "reasons": [
+    {"code": "AUTHORIZATION_REQUIRED", "photoCount": 2}
+  ],
+  "metrics": {
+    "eligiblePhotoCount": 2,
+    "minimumMemberUtility": 1.0,
+    "totalMemberUtility": 2.0
+  },
+  "stale": true
+}
+```
+
+`complete` 表示生成时是否达到目标。`stale: true` 时，成员端把结果标作「历史记录」并提示等待发起人重新生成。新增或删除照片、替换当前版本、更新名单修订或改变用途资格都会影响指纹。仅修改评分或新增成员不会改写这份结果。
+
+### 6. 临时读取故障与同用途重试
+
+成员在已选用途（如 `PUBLIC_POST` 或 `INTERNAL_SHARE`）下 `GET /api/events/{E}/selections?purpose=...` 遇到 `503` 或网络错误时，前端保留当前所选用途并展示错误提示与「重新读取」按钮；点击后仅按原用途重发 `GET`，不发 `POST`，不重置用途。
+
+### 7. V11 推荐表结构与并发写入说明（配合 #103）
+
+迁移文件 [V11__recommendation_results.sql](../../backend/src/main/resources/db/migration/V11__recommendation_results.sql) 新增三张表，满足第三范式并与 `#98` 的 `V10__oidc_accounts.sql` 无命名冲突：
+
+| 表名 | 主键 | 外键与级联 | 作用 |
+| --- | --- | --- | --- |
+| `recommendation_results` | `(event_id, purpose)` | `event_id → events(id)` | 按活动与用途保存最近一次生成快照（含 `requested_count`、`complete`、指标与 `eligibility_fingerprint`） |
+| `recommendation_selected_versions` | `(event_id, purpose, sort_order)` | `(event_id, purpose) → recommendation_results` (`ON DELETE CASCADE`) | 按顺序保存入选版本 ID（应用层按版本归属核对） |
+| `recommendation_reasons` | `(event_id, purpose, reason_code)` | `(event_id, purpose) → recommendation_results` (`ON DELETE CASCADE`) | 按原因码保存公开汇总数量 |
+
+`RecommendationService.select` 在 `READ_COMMITTED` 事务内锁定活动行，同一活动的并发生成依次完成。读取评分时限定本次已经取得的成员 ID，期间新加入的成员从下次生成开始参与计算。结果与指纹使用同一次资格查询。`RecommendationService.read` 通过只读 `REPEATABLE_READ` 事务读取生成结果和两张明细表，按生成时的版本顺序与业务原因顺序返回。

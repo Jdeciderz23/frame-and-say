@@ -63,7 +63,7 @@ flowchart TB
   Plan -. 评分与带资格结论的候选 .-> Rules
 ```
 
-箭头表示调用方使用的能力。照片目录查询由 `PhotoCatalog` 提供，授权模块读取版本和名单，照片交付模块调用授权服务复核。推荐编排在 #96 分支读取成员、资格和评分，纯算法只接收整理好的输入。各模块的写入归属见下表。
+箭头表示调用方使用的能力。照片目录查询由 `PhotoCatalog` 提供，授权模块读取版本和名单，照片交付模块调用授权服务复核。推荐编排读取成员、资格和评分，纯算法只接收整理好的输入。各模块的写入归属见下表。
 
 前端的 [views/](../frontend/src/views/) 组织活动、相册和领取邀请等路由页面，[components/](../frontend/src/components/) 承载照片换版、评分、分享决定、名单纠错及已确认清单等交互，[api/](../frontend/src/api/) 封装业务请求与响应类型。后端按 [业务包](../backend/src/main/java/com/groupphoto/consensus/) 组织代码。一次接口变更由接口提供者和调用方共同核对。
 
@@ -84,7 +84,7 @@ flowchart TB
 | `photo_subject_corrections`、`photo_deletion_requests` | 照片 | 成员可报告名单错误。原上传者可申请删除，发起人批准后该照片退出相册和交付。 |
 | `photo_preferences` | 偏好 | 每人每版保留一条评分。未评分时没有记录，明确选「一般」时保存 `0`。 |
 | `photo_consents` | 授权 | 按本人、照片版本、用途和名单修订保存决定。 |
-| 分支 V11 的 `recommendation_results`、`recommendation_selected_versions`、`recommendation_reasons` | 推荐编排 | 按活动和用途保存最近一次生成的目标、入选顺序与汇总原因。成员读取时比较当前资格。 |
+| V11 的 `recommendation_results`、`recommendation_selected_versions`、`recommendation_reasons` | 推荐编排 | 按活动和用途保存最近一次生成的目标、入选顺序与汇总原因。成员读取时比较当前资格。 |
 | `confirmed_selections`、`confirmed_selection_items` | 照片交付 | 另行确认用途、版本和名单修订。导出时任一条目失效即整单拒绝。 |
 
 数据库事务覆盖业务表。上传会先写私有原图与缩略图，再提交版本元数据。元数据写入失败时按存储键尝试删除文件。若清理也失败，保留异常供排查。[照片存储实现](../backend/src/main/java/com/groupphoto/consensus/photo/PhotoService.java)
@@ -101,11 +101,11 @@ flowchart TB
 
 ## 推荐与成员只读
 
-主线 `7713a6b` 已包含授权判定和纯算法。#96 的 `48c7b6a` 包含发起人生成与成员读取。生成时锁定活动行，在一个事务内更新结果及两张明细表。成员按用途读取最近一次生成的结果，服务比较版本、名单修订及授权资格的指纹。资格变化时返回 `stale: true`，仅改评分不会触发该标记。重新生成按本次目标计算，活动默认目标与已确认清单各自独立。[推荐分支契约](https://github.com/Jdeciderz23/frame-and-say/blob/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9/docs/api/recommendation-dto.md)
+发起人生成时锁定活动行，用同一批成员构造评分矩阵，在一个事务内更新推荐结果和两张明细表。成员按用途读取最近一次结果。候选版本、名单修订或用途资格变化时返回 `stale: true`。只改评分不会触发该标记。重算不改变活动默认目标和已确认清单。[生成与只读样例](api/recommendation-dto.md#recommendation-contract-examples)
 
 推荐模块负责选片和结果解释。应用层先校验访问范围，为每个可见照片版本取得授权结论，再把带有结论的候选版本、成员偏好和目标数量交给纯 Java 推荐模块。`CandidateFilter` 在过滤候选时一并统计排除原因，对当前用途已拒绝或待确认的版本计入 `AUTHORIZATION_REQUIRED`。候选不足时，过滤结果给出可用候选和数量缺口。对外只展示汇总原因和经确认的指标。输入输出与校验规则见[推荐输入输出契约](api/recommendation-dto.md)。
 
-算法先在合格候选中选取能使最低成员效用最大的版本。并列时依次比较总效用和版本 ID，得到可重复的结果。测试使用合成评分与普通总分排序作对照。未评分的效用处理和公平指标仍按需求规格阶段性评审。[选片接口草案](api/openapi.yaml)
+算法先在合格候选中选取能使最低成员效用最大的版本。并列时依次比较总效用和版本 ID，得到可重复的结果。测试使用合成评分与普通总分排序作对照。未评分的效用处理和公平指标仍按需求规格阶段性评审。[选片接口](api/openapi.yaml)
 
 ## 数据实体与授权接口
 
@@ -161,7 +161,7 @@ V7 把成员报告的纠错建议与正式出镜条目分表保存。V8 的邀�
 | 照片模块维护 photos、photo_versions、photo_subjects、photo_subject_corrections | 活动成员按照片版本及名单修订提交纠错，由发起人查看并核实。`confirmPhotoSubjects` 仅发起人可写正式名单，提交旧修订返回 409。 |
 | 偏好模块维护 photo_preferences | `setMyPreference` 只写自己的版本评分，0 和缺少记录分别表示中性、未评 |
 | 授权模块维护 photo_consents | `getMyPublicationConsent` 读取本人状态，`setMyPublicationConsent` 限当次名单中的本人；同一版本、用途和修订分别判定 |
-| 推荐模块消费结论 | `selectPhotos` 为规划端点。发起人拟看可用与需处理的照片，公开解释仅给汇总。本人可见自己的具体决定，普通成员和管理员均无逐人决定清单 |
+| 推荐模块消费结论 | 发起人用 `selectPhotos` 生成推荐，活动成员用 `readSelectionSummary` 读取最近一次推荐。解释只含汇总原因和效用，个人授权决定仅本人可见。 |
 
 接口变更在 [#7](https://github.com/Jdeciderz23/frame-and-say/issues/7) 跟踪。可用两场活动、两名成员、两个用途和一次名单变更走查 US-04、06、07、09，再记录审阅人、问题、结论和对应 PR。
 

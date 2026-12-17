@@ -2,7 +2,7 @@
 
 **试讲目标**　用同一场合成活动回答三个问题。后端为什么一起部署？同一张照片改版后，谁的授权有效？推荐已经生成，为什么还要拦下下载？
 
-准备两个独立浏览器会话和[合成照片](../../scripts/fixtures/dark-photo-viewer/group-v2.png)。发起人 A 的活动默认目标为 3 张，本次只选 1 张。正式登录参照主线的[双账号验收](oidc-login-validation.md)。推荐演示固定在 [#96 的 `48c7b6a`](https://github.com/Jdeciderz23/frame-and-say/pull/96/commits/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9)，用开发身份分别扮演 A、B。两套环境各自创建活动，不跨库复用标识。完整联调待分支同步。
+准备两个独立浏览器会话和[合成照片](../../scripts/fixtures/dark-photo-viewer/group-v2.png)。发起人 A 的活动默认目标为 3 张，本次只选 1 张。A、B 在同一环境使用不同身份，正式登录参照[双账号验收](oidc-login-validation.md)，本地演示可以使用开发身份。
 
 ## 00:00–02:00　架构与决策 · 靳岱泽
 
@@ -36,9 +36,9 @@
 
 ## 06:00–08:00　同一份推荐与整单失效 · 唐独彪、靳岱泽
 
-活动目标是三张，这一次只选一张。发起人选「活动群内分享」，生成推荐。成员刷新相册页，在「入选理由」里也能看到目标一张、入选一张。对照两边的版本号，就能确认成员读的是刚生成的结果。若改成公开发布，这张照片会因为授权不足被排除，页面只给出汇总原因。
+活动目标是三张，这一次只选一张。发起人选「活动群内分享」，生成推荐。成员点「刷新推荐」，在「入选理由」里也能看到目标一张、入选一张。对照两边的版本号，就能确认成员读的是刚生成的结果。若改成公开发布，这张照片会因为授权不足被排除，页面只给出汇总原因。
 
-回到群内用途，发起人另行确认清单，再打开入选照片。现在让成员把群内决定改成拒绝，返回列表。成员端提示旧推荐可能失效。两边重新查询都能读到失效标记。发起人页面如果还显示完整，请看网络请求，再手动重算。这时入选数变成零。
+回到群内用途，发起人另行确认清单，再打开入选照片。成员把群内决定改成拒绝并返回，成员端标记「历史记录」。发起人返回列表时，页面核对群内分享资格并隐藏失效推荐。发起人手动重算后，入选数变成零。
 
 最后用发起人的身份调用导出接口，尝试下载刚才确认的旧清单。服务端返回冲突，没有发出附件。即使打包期间才有人撤回，发送之前还会逐项复核。只要有一项过不了，整包都会被拦下。开头的问题就有了答案，决定能否交付的是发送前最后一次复核。
 
@@ -46,7 +46,7 @@
 
 ## 同一场活动的验收路径
 
-下表以 `E` 代指 `/api/events/{eventId}`，以 `P` 代指 `E/photos/{photoId}`。字段与响应见[主线 OpenAPI](../api/openapi.yaml)和[推荐分支 OpenAPI](https://github.com/Jdeciderz23/frame-and-say/blob/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9/docs/api/openapi.yaml)。
+下表以 `E` 代指 `/api/events/{eventId}`，以 `P` 代指 `E/photos/{photoId}`。字段与响应见 [OpenAPI](../api/openapi.yaml) 和[推荐样例](../api/recommendation-dto.md#recommendation-contract-examples)。
 
 | 步骤与页面 | 请求与应见结果 | 关键表与测试 |
 |---|---|---|
@@ -54,8 +54,8 @@
 | 2　B 从邀请页登录并接受 | `GET /api/auth/session` 识别账号。领取前 `GET E/members` 为 403，`POST /api/invitations/accept` 成功后可进入相册 | `oidc_accounts`、`event_invitations`、`event_members` · [身份映射](../../backend/src/test/java/com/groupphoto/consensus/identity/AccountDirectoryIntegrationTest.java) · [回跳](../../frontend/src/api/browserSession.test.ts) |
 | 3　A 上传并核对出镜名单 | `POST E/photos` 后 `PUT P/versions/{photoVersionId}/subjects`，只列 B，记下新修订号 | `photos`、`photo_versions`、`photo_subjects` · [照片与名单](../../backend/src/test/java/com/groupphoto/consensus/photo/PhotoWorkflowIntegrationTest.java) |
 | 4　B 在观片页评 0，分用途保存 | `PUT P/preferences/me` 和两次 `PUT P/consents/me` 返回 204。群内为 `ALLOW`，公开为 `DENY`。旧修订返回 409 | `photo_preferences`、`photo_consents` · [授权边界](../../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java) |
-| 5　A 生成，B 只读 | A 对 `E/selections` 发 POST，传 `count=1` 与 `INTERNAL_SHARE`。若 B 先打开「入选理由」看到尚未生成（404），等 A 生成后刷新相册页，或将用途切到「公开发布」再切回「活动群内分享」。核对 `GET E/selections?purpose=INTERNAL_SHARE` 返回 200，目标、版本和顺序与 A 一致 | `recommendation_results`、`recommendation_selected_versions`、`recommendation_reasons` · [生成、并发与只读](https://github.com/Jdeciderz23/frame-and-say/blob/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9/backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java) |
-| 6　A 确认清单，B 撤回 | A 用 `POST E/confirmed-selections` 固定用途、版本及修订号，保存 `selectionId`。B 在群内用途改为 `DENY`，返回列表。双方重读步骤 5 的 GET，预期 `stale=true` | `confirmed_selections`、`confirmed_selection_items`、`photo_consents` · [成员端刷新](https://github.com/Jdeciderz23/frame-and-say/blob/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9/frontend/src/components/PhotoRecommendation.vue) · [授权与交付](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) |
+| 5　A 生成，B 只读 | A 对 `E/selections` 发 POST，传 `count=1` 与 `INTERNAL_SHARE`。若 B 先打开「入选理由」看到尚未生成（404），等 A 生成后点「刷新推荐」。核对 `GET E/selections?purpose=INTERNAL_SHARE` 返回 200，目标、版本和顺序与 A 一致 | `recommendation_results`、`recommendation_selected_versions`、`recommendation_reasons` · [生成、并发与只读](../../backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java) |
+| 6　A 确认清单，B 撤回 | A 用 `POST E/confirmed-selections` 固定用途、版本及修订号，保存 `selectionId`。B 在群内用途改为 `DENY`，返回列表。双方重读步骤 5 的 GET，预期 `stale=true` | `confirmed_selections`、`confirmed_selection_items`、`photo_consents` · [成员端刷新](../../frontend/src/components/useMemberRecommendation.ts) · [授权与交付](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) |
 | 7　A 重算并通过 API 导出旧清单 | 重算为 0/1。演示版本的「已确认清单」页面没有下载按钮。在 API 客户端使用 A 的联调 Bearer 令牌，将步骤 6 保存的旧 `selectionId` 代入 `GET E/confirmed-selections/{selectionId}/export`。核对响应为 409，无 ZIP 附件。多条目时任何一项失效都要整单拒绝 | 读取清单及明细、当前版本、名单与授权 · [打包中撤回](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) · [复核顺序](../../models/export-review-sequence.md) |
 
 ## 12 月 17 日交叉核对
@@ -64,6 +64,8 @@
 - **郭炫君 [#101](https://github.com/Jdeciderz23/frame-and-say/issues/101#issuecomment-7793825984)**　登录与接口验收已随 [#98](https://github.com/Jdeciderz23/frame-and-say/pull/98)、[#104](https://github.com/Jdeciderz23/frame-and-say/pull/104) 合入。`7713a6b` 的后端全套 171 项通过。核对[提供方离线后重试](../../backend/src/test/java/com/groupphoto/consensus/identity/OidcProviderAvailabilityTest.java)、邀请和相册回跳、显示名与稳定账号映射。真实 Keycloak 双账号证据见[接口验收](../api/authorization-boundaries.md)。
 - **唐独彪 [#102](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7726935667)**　#96 的 `48c7b6a` 用 H2 和开发身份走查。生成响应与 B 读取的结果相同，活动目标 3 和本次目标 1 各自保留。前端 51 项及构建、后端选跑 22 项通过。用 `git merge-tree` 对照 `7713a6b`，#93 与 #96 均在 `AlbumView.vue` 和 `docs/api/openapi.yaml` 冲突。先在 #93 保留登录回跳、会话写请求和观片入口，再由 #96 同步，复跑两种用途。
 - **周力扬 [#103](https://github.com/Jdeciderz23/frame-and-say/issues/103)**　[ER 与迁移设计 #106](https://github.com/Jdeciderz23/frame-and-say/pull/106) 需按已合入的 V10 核对。独立临时测试以真实 V10 文件替换 #96 测试中的占位迁移，搭配 V11。H2 空库初始化及 V9 升级、校验和旧活动、成员、照片、版本读回通过。合并后需在 MySQL 再验。[真机记录](https://github.com/Jdeciderz23/frame-and-say/issues/74#issuecomment-7588321875)显示 320 px 缩略图加载至解码的中位数为 33 ms，640 px 仅作离线清晰度对照。
+
+**12 月 18 日复核**　#96 已同步包含 #93、#98 的主线。发起人和成员返回列表后分别核对入选资格和已保存的推荐。正式迁移 V10、V11 已用于升级测试。[双账号步骤与结果](dark-photo-viewer-validation.md#week6-viewer-contract)
 
 ## 下轮详细设计与记录
 

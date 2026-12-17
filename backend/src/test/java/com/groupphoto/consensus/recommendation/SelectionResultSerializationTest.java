@@ -43,6 +43,17 @@ class SelectionResultSerializationTest {
         JsonNode node = json.valueToTree(result);
 
         assertThat(node.path("purpose").asText()).isEqualTo("PUBLIC_POST");
+        assertThat(node.path("stale").asBoolean()).isFalse();
+    }
+
+    @Test
+    void staleFlagIsSerializedWhenReadResultBecomesStale() {
+        SelectionResult result = new SelectionResult(Purpose.INTERNAL_SHARE, List.of("v1"), 1, true, List.of(),
+                new SelectionResult.Metrics(1, 1.0, 2.0), true);
+
+        JsonNode node = json.valueToTree(result);
+
+        assertThat(node.path("stale").asBoolean()).isTrue();
     }
 
     @Test

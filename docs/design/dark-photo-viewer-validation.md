@@ -121,7 +121,7 @@ Windows 上以 Chromium 模拟 375×667、DPR 2，通过真实 Vite 代理访问
 
 ## 第六周观片页交互与接口对照及回归验收
 
-对应 [#100](https://github.com/Jdeciderz23/frame-and-say/issues/100)，承接 [#73](https://github.com/Jdeciderz23/frame-and-say/issues/73) 与 [#99](https://github.com/Jdeciderz23/frame-and-say/issues/99)，前端改动继续提交在 [PR #93](https://github.com/Jdeciderz23/frame-and-say/pull/93)。本节仅维护**发起人侧交互**与**页面接口对照**；普通成员只读查看推荐与只读刷新由 [#96](https://github.com/Jdeciderz23/frame-and-say/pull/96) 和 [#102](https://github.com/Jdeciderz23/frame-and-say/issues/102) 承接。
+对应 [#100](https://github.com/Jdeciderz23/frame-and-say/issues/100)，承接 [#73](https://github.com/Jdeciderz23/frame-and-say/issues/73) 与 [#99](https://github.com/Jdeciderz23/frame-and-say/issues/99)，前端改动继续提交在 [PR #93](https://github.com/Jdeciderz23/frame-and-say/pull/93)。成员读取和跨角色联调见 [#96](https://github.com/Jdeciderz23/frame-and-say/pull/96) 与 [#102](https://github.com/Jdeciderz23/frame-and-say/issues/102)。
 
 ### 课堂用观片页交互与接口对照表
 
@@ -161,12 +161,15 @@ Windows 上以 Chromium 模拟 375×667、DPR 2，通过真实 Vite 代理访问
 
 这几条路径均未自动重发评分或授权，也未自动生成推荐。切换分享用途时，授权变更只影响对应用途，评分变更影响两种用途。
 
-### 提供给 #102 / #96 的复测说明（发起人生成 vs 普通成员只读）
+### 发起人生成与普通成员只读验收（#96、#102）
 
-供唐独彪复测时按以下两条路径核对：
+使用同一活动的两个独立账号，按以下路径核对。
 
 1. **发起人生成与重算路径（本 PR #93 负责维护）**：
    - 入口：以活动 `ORGANIZER` 身份打开 `/album?event={eventId}`，在「推荐选片」卡片选择分享用途与本次目标张数，调用 `POST /api/events/{eventId}/selections` 生成或重算。
    - 失效与恢复边界：从推荐卡片进入观片页修改评分、分享决定、名单或版本，或其他成员在另一会话撤回许可后返回列表，仅通过本地状态或只读 `GET /api/events/{eventId}/consent-progress?purpose=...` 隐藏旧结果并提示重算，不自动发起 `POST /selections`。
 2. **普通成员只读路径（由 #96 / #102 承接）**：
-   - 入口：以活动 `PARTICIPANT` 身份打开同一活动 `/album?event={eventId}`。本分支在 `AlbumView.vue` 中仅向 `ORGANIZER` 挂载发起人生成卡片（`v-if="event.memberRole === 'ORGANIZER'"`），不发起推荐写入请求；普通成员只读查看既有推荐理由与失效刷新在 #96 同步本分支改动后统一复测。
+   - 普通成员在「入选理由」查看最近一次推荐。打开相册、切换用途、从观片页返回、上传后刷新照片列表或点「刷新推荐」时，页面按当前用途调用 `GET /api/events/{eventId}/selections`。已取消的旧请求不再更新界面。成员端没有生成表单。
+   - 尚未生成时显示空态。遇到临时故障，可按原用途重新读取。返回 `stale: true` 时，旧结果显示为「历史记录」。
+
+**12 月 18 日复测**　在 Chrome 375×667、Spring Boot 和 H2 上验证成员直接上传、空相册首张上传、切换用途和活动、撤回后返回、延迟送达以及模拟 503、504 后恢复。没有观察到成员端提交推荐或自动重传照片。发起人重新生成与原有观片回归通过。[成员端测试](../../frontend/src/components/useMemberRecommendation.test.ts) · [服务端生成与查回](../../backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java)
