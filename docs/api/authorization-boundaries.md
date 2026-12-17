@@ -67,3 +67,59 @@ node --env-file=.env scripts/smoke-compose.mjs create /path/to/temporary-state.j
 HTTP 验证使用进程环境中的随机凭据，临时日志与状态写入忽略的 `.cache`；验证后已停止本次启动的进程。Maven 使用仓库缓存与本机已有 JDK，未修改系统工具链设置。
 
 本机 Docker 引擎尚未运行，未完成本机 MySQL 实连。增强脚本的 MySQL 结果及重启持久化验证以本 PR 的 `mysql-compose` CI 为准。新版本上传、导出和正式身份不属于本轮已实现能力。
+
+## 第六周登录、成员与本人授权联调
+
+对应 [#101](https://github.com/Jdeciderz23/frame-and-say/issues/101)。登录和浏览器会话按 [PR #98 的提交 a272e20](https://github.com/Jdeciderz23/frame-and-say/commit/a272e20754583925e9bc24d330019a696bcfc7de) 验证，对照[该提交的 OpenAPI](https://github.com/Jdeciderz23/frame-and-say/blob/a272e20754583925e9bc24d330019a696bcfc7de/docs/api/openapi.yaml)。活动成员和本人授权的业务规则见[主线接口契约](openapi.yaml)。复现使用 [Keycloak 夹具及浏览器步骤](https://github.com/Jdeciderz23/frame-and-say/blob/a272e20754583925e9bc24d330019a696bcfc7de/docs/design/oidc-login-validation.md)。
+
+| 边界 | 职责 |
+|---|---|
+| 外部身份提供方 | Keycloak 验证 A、B 的身份，通过授权码回调提供身份。后端验证 OIDC 回调，按 `issuer + subject` 映射稳定的内部账号 ID。 |
+| 应用会话 | 应用通过会话 Cookie 识别当前账号。浏览器写请求带 `X-CSRF-TOKEN`。应用退出或闲置到期后，受保护接口需要重新登录。 |
+| 活动角色与出镜名单 | 活动成员能读本活动的名册，发起人确认正式出镜名单。当事人符合当前名单条件时，可以写入自己对指定版本、名单修订和用途的决定。 |
+
+### 正常登录和按用途决定
+
+1. A 创建合成活动 E 并生成邀请，B 用独立浏览器会话打开邀请并通过 Keycloak 登录。应用回到原邀请页，B 接受后进入 E。用 A、B 各自的会话查询成员，核对姓名和角色。A 是 `ORGANIZER`，B 是 `PARTICIPANT`。
+2. A 上传合成照片 P 并确认版本 V 的出镜名单，仅 B 出镜。B 按群内用途查询本人状态，读取响应的 `photoVersionId`、`subjectRevision` 和 `canDecide`。当 `canDecide=true` 时提交本人决定。以下请求体以实际读到的修订号为 `1` 举例，版本 ID 替换为 V 的实际 UUID。
+
+   ```json
+   {
+     "photoVersionId": "10000000-0000-4000-8000-000000000001",
+     "subjectRevision": 1,
+     "purpose": "INTERNAL_SHARE",
+     "decision": "ALLOW"
+   }
+   ```
+
+3. B 对 `PUBLIC_POST` 另行提交 `DENY`，再按两种用途查询，分别得到 `ALLOW` 和 `DENY`。退出后，再次查询成员接口应返回 `401`。
+
+| 接口 | 请求与响应 |
+|---|---|
+| `GET /api/auth/session` | 无请求体。启用 OIDC 时返回 `200`，登录后包含内部 `userId` 和 `csrfToken`，匿名时这两项均为 `null`。 |
+| `POST /api/auth/logout` | 带应用会话 Cookie 和 `X-CSRF-TOKEN`，成功为 `204`。 |
+| `GET /api/events/{eventId}/members` | 本活动成员得到 `200` 和 `userId`、`displayName`、`role`。受保护读取无有效会话为 `401`，已登录但未入组为 `403`。 |
+| `GET /api/events/{eventId}/photos/{photoId}/consents/me` | 查询参数为 `photoVersionId` 和 `purpose`。`200` 返回本人决定、当前修订和 `canDecide`。 |
+| `PUT /api/events/{eventId}/photos/{photoId}/consents/me` | 使用会话和 CSRF 凭据，按上面的请求体写入。保存成功为 `204`。已登录且不在当前确认名单内时为 `403`，例如名单里没有 A 时 A 也无权提交。名单修订或照片版本过期时为 `409`。 |
+
+### 登录失败与名单过期后的恢复
+
+1. 停止 Keycloak，先启动应用，从「我的活动」点击登录。应用的 readiness 和 `GET /api/health` 仍为 `200`，浏览器提示「登录未完成，请重新登录」。启动 Keycloak 后在原页面点击登录，在同一后端进程上完成回调。再分别从活动地址和邀请地址验证回调失败后的重试，成功后回到原活动查询参数或邀请片段。联调可在原授权请求的 `state` 下用 `access_denied` 回调模拟一次取消。
+2. A 在同一版本的出镜名单中加入 A，继续保留 B。B 用上一笔决定携带的旧 `subjectRevision` 提交，应得到 `409`。页面清除未保存的选择，提示刷新。B 重新读取照片列表和本人授权状态，核对当前修订和用途，确认仍能决定后显式提交。刷新后该修订的两种用途均从 `PENDING` 开始，确认群内分享后公开用途仍为 `PENDING`。
+
+### 12 月 17 日验收记录
+
+在 Windows 11、Java 21、H2 的固定提交 `a272e20` 上复跑既有后端身份、活动成员、账号目录、OIDC 发现、授权边界和照片换版测试，53 项通过。前端 `pnpm --dir frontend test src/api/browserSession.test.ts` 的 3 项测试通过。
+
+```powershell
+backend/mvnw.cmd -f backend/pom.xml '-Dmaven.repo.local=.cache/m2' -B -ntp -o '-Dtest=IdentityBoundaryIntegrationTest,EventMembershipIntegrationTest,AccountDirectoryIntegrationTest,OidcProviderAvailabilityTest,AuthorizationBoundaryIntegrationTest,PhotoVersionIntegrationTest' test
+```
+
+同一提交使用无头 Chrome、Vite 与本地 Keycloak 26.8.2 再走一遍双账号流程。
+
+| 检查 | 实际结果 |
+|---|---|
+| 提供方离线与恢复 | Keycloak 停止时 readiness 与健康检查均为 `200`，登录失败页可重试。Keycloak 启动后通过真实授权码回调，观察到后端进程 ID 一致。 |
+| 回跳、身份与名册 | A 在模拟取消后回到原相册并保持同一内部 ID。B 回到保留原片段的邀请页，入组前读成员为 `403`，入组后进入 E。名册接口、「查看成员」和「核对出镜名单」均显示 `Fixture A`、`Fixture B`，选项值与各自内部 ID 对应。 |
+| 权限与本人决定 | 匿名会话查询为 `200` 且两项身份字段为空，匿名读活动为 `401`。名单外的 A 提交及 B 缺 CSRF 提交均为 `403`。B 的群内允许和公开拒绝各返回 `204`，分用途读取得到相应决定。 |
+| 旧修订与退出 | B 提交旧修订返回 `409`，获取新修订后两用途均为 `PENDING`。B 显式重新确认群内用途返回 `204`，公开保持 `PENDING`。B 退出为 `204`，再次读成员为 `401`。 |
