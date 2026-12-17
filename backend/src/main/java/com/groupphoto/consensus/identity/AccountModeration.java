@@ -15,10 +15,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class AccountModeration {
     private final JdbcClient jdbc;
-    private final BootstrapActors accounts;
+    private final AccountDirectory accounts;
     private final Set<String> admins;
 
-    AccountModeration(JdbcClient jdbc, BootstrapActors accounts, @Value("${app.admin.user-ids:}") String adminIds) {
+    AccountModeration(JdbcClient jdbc, AccountDirectory accounts, @Value("${app.admin.user-ids:}") String adminIds) {
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.admins = Arrays.stream(adminIds.split(",")).map(String::strip).filter(id -> !id.isEmpty())

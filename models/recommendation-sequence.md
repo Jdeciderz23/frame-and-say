@@ -1,6 +1,6 @@
 # UC-15 获得符合用途的推荐组合
 
-发起人选定分享用途和目标张数。只有该活动未删除照片的当前版本可以参与推荐，出镜名单和分享决定按最新修订及本次用途核对。选片推荐取得资格后再读取成员偏好。UC-16 解释入选结果，UC-17 说明数量缺口。推荐 HTTP 入口仍为 `planned`，授权判断与选片算法已有独立实现和测试。[需求规格](../docs/11-srs.md#uc-15) · [接口契约](../docs/api/openapi.yaml)
+发起人选定分享用途和目标张数。只有该活动未删除照片的当前版本可以参与推荐，出镜名单和分享决定按最新修订及本次用途核对。选片推荐取得资格后再读取成员偏好。UC-16 解释入选结果，UC-17 说明数量缺口。HTTP 入口 `POST /api/events/{eventId}/selections` 已接通。[需求规格](../docs/11-srs.md#uc-15) · [接口契约](../docs/api/openapi.yaml) · [四候选联调](../docs/api/recommendation-dto.md#recommendation-http-check)
 
 ![UC-15 从资格和评分到完整推荐或数量不足](previews/recommendation-sequence.png)
 
@@ -24,7 +24,7 @@ V1 至 V4 分别代表四张照片的当前版本。发起人选择群内分享�
 
 | 需求／用例 | 顺序图中的交互 | 现有实现或测试 |
 |---|---|---|
-| US-08 · UC-15 | 核对发起人、合法目标、候选版本与活动成员 | [活动角色](../backend/src/main/java/com/groupphoto/consensus/membership/EventMembership.java) · [目标和输入校验](../backend/src/main/java/com/groupphoto/consensus/recommendation/SelectionInputValidator.java) · [推荐 HTTP 入口规划](../docs/api/openapi.yaml) |
+| US-08 · UC-15 | 核对发起人、合法目标、候选版本与活动成员 | [活动角色](../backend/src/main/java/com/groupphoto/consensus/membership/EventMembership.java) · [目标和输入校验](../backend/src/main/java/com/groupphoto/consensus/recommendation/SelectionInputValidator.java) · [推荐 HTTP 入口](../backend/src/main/java/com/groupphoto/consensus/recommendation/RecommendationController.java) |
 | US-08 · UC-15 | 分享授权按当前版本、名单修订与请求用途返回资格 | [授权读取](../backend/src/main/java/com/groupphoto/consensus/authorization/ConsentService.java) · [资格判定](../backend/src/main/java/com/groupphoto/consensus/authorization/Publications.java) · [用途与名单隔离测试](../backend/src/test/java/com/groupphoto/consensus/authorization/AuthorizationBoundaryIntegrationTest.java) |
 | US-08 · UC-15 | 取得各成员对候选版本的评分，区分未评分与 0 | [个人评分读写](../backend/src/main/java/com/groupphoto/consensus/preference/PreferenceService.java) · [推荐输入与评分矩阵](../docs/api/recommendation-dto.md) · [输入校验测试](../backend/src/test/java/com/groupphoto/consensus/recommendation/SelectionInputValidatorTest.java) |
 | US-18 · UC-16 | 在合格版本中确定顺序，返回公平指标和汇总说明 | [确定性公平选择](../backend/src/main/java/com/groupphoto/consensus/recommendation/FairSelector.java) · [四候选与效用测试](../backend/src/test/java/com/groupphoto/consensus/recommendation/FairSelectorTest.java) |

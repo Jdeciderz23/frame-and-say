@@ -16,7 +16,7 @@
 | [US-08](11-srs.md#us-08) | [UC-15](11-srs.md#uc-15) | [UC-15 顺序图](../models/recommendation-sequence.mmd)读取资格和评分，返回推荐组合 | [#35 获得符合用途的推荐组合](https://github.com/Jdeciderz23/frame-and-say/issues/35) | `toepyue` | [3](https://github.com/Jdeciderz23/frame-and-say/milestone/3) |
 | [US-09](11-srs.md#us-09) | [UC-20](11-srs.md#uc-20) | 照片保留多个版本。[状态图](../models/consent-state.mmd)使旧决定失效，在新版已确认名单中开启新实例 | [#40 对新版本重新确认](https://github.com/Jdeciderz23/frame-and-say/issues/40) | `lzndXJ` | [2](https://github.com/Jdeciderz23/frame-and-say/milestone/2) |
 | [US-10](11-srs.md#us-10) | [UC-22](11-srs.md#uc-22) | [UC-22 顺序图](../models/export-review-sequence.mmd)在打包前和发送前按最终清单逐项复核 | [#42 导出经过复核的照片](https://github.com/Jdeciderz23/frame-and-say/issues/42) | `zqjiejie` | [3](https://github.com/Jdeciderz23/frame-and-say/milestone/3) |
-| [US-11](11-srs.md#us-11) | [UC-01](11-srs.md#uc-01) | 用户账号验证身份。活动成员关系决定该账号在活动内的角色 | [#21 识别当前用户](https://github.com/Jdeciderz23/frame-and-say/issues/21) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
+| [US-11](11-srs.md#us-11) | [UC-01](11-srs.md#uc-01) | 用户账号验证身份。活动成员关系决定该账号在活动内的角色 | [#21 识别当前用户](https://github.com/Jdeciderz23/frame-and-say/issues/21) · [两账号登录与会话复验](design/oidc-login-validation.md) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-12](11-srs.md#us-12) | [UC-03](11-srs.md#uc-03) | 用户账号通过活动成员关系查找已加入的活动 | [#23 找回我加入的活动](https://github.com/Jdeciderz23/frame-and-say/issues/23) | `Jdeciderz23` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-13](11-srs.md#us-13) | [UC-04](11-srs.md#uc-04) | 活动调整目标张数。推荐组合记录本次请求张数 | [#24 调整活动选片目标](https://github.com/Jdeciderz23/frame-and-say/issues/24) | `Jdeciderz23` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
 | [US-14](11-srs.md#us-14) | [UC-06](11-srs.md#uc-06) | 活动邀请领取加入，用户账号取得指定活动的成员关系 | [#26 接受活动邀请](https://github.com/Jdeciderz23/frame-and-say/issues/26) · [邀请验收](design/invitation-validation.md) | `lzndXJ` | [1](https://github.com/Jdeciderz23/frame-and-say/milestone/1) |
@@ -63,6 +63,8 @@
 - 从推荐走到交付。用途资格汇总当前修订的决定，推荐组合据此筛选，再参考个人评分选片。发起人另行确认最终清单，固定交付版本、修订和用途。原上传者可提出照片删除申请。发起人批准后，该照片退出后续交付，包含它的旧清单整单失效。[名单与用途资格规则](../backend/src/main/java/com/groupphoto/consensus/authorization/Publications.java) · [撤回与整单交付验收](design/consent-delivery-validation.md)
 
 **复核记录（2026-11-29）。** 评分、授权和推荐共 26 项测试通过。其中 `purposesAreIndependentAndRevocationChangesEligibility` 和 `rosterChangeRequiresRefreshAndNewExplicitDecisions` 通过授权服务复核用途隔离和名单修订。另在 #79 的提交 `140e413` 复跑四候选契约测试，输入已含资格。待确认的 V3 和高分被拒的 V4 均被排除，两次调用均按 V1、V2 返回。推荐 HTTP 入口在契约中标为 `planned`。分享决定的关闭、拒绝越权提交和过期恢复见[两身份验收](design/consent-validation.md)。[推荐契约](api/recommendation-dto.md) · [四候选场景 PR #79](https://github.com/Jdeciderz23/frame-and-say/pull/79)
+
+**复测记录（2026-12-05）。** US-05 和 US-06 在新版观片复现评分、分用途授权、取消和过期恢复。US-08 由推荐接口读取实际活动数据，US-18 至 US-20 通过同一四候选活动核对解释、缺口和重算。[新版观片复测](design/dark-photo-viewer-validation.md#dark-viewer-branch-check) · [推荐接口联调](api/recommendation-dto.md#recommendation-http-check)
 
 US-15 对应类图中的「活动成员」及其在活动内的角色。UC-07 实测同一活动的发起人与参与者读回相同成员名单，非成员读取返回 `403`。 [#27](https://github.com/Jdeciderz23/frame-and-say/issues/27) · [成员与角色验收](design/event-members-validation.md)
 

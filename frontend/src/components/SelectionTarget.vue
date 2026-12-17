@@ -29,8 +29,8 @@ onMounted(() => props.editor.refreshIfUncertain())
 </template>
 
 <style scoped>
-.selection-target { display: grid; gap: 12px; margin-bottom: 20px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
+.selection-target { display: grid; gap: var(--spacing-3); padding: var(--spacing-4); border: 1px solid var(--line); border-radius: var(--radius-element); background: var(--color-background-card); }
 .selection-target form { display: grid; gap: 8px; }
 .target-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.target-actions input { width: 7em; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 7px; font: inherit; color: inherit; }
+.target-actions input { width: 7em; }
 </style>
