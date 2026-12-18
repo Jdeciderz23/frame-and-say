@@ -16,7 +16,7 @@
 
 | 资料 | 用途 |
 |---|---|
-| [概要设计规约](03-architecture.md) · [ADR 001](adr/001-modular-monolith.md) | 查阅系统架构、模块调用方向和选用模块化单体的理由 |
+| [系统架构](03-architecture.md#系统架构) · [模块调用](03-architecture.md#模块和调用方向) · [ADR 001](adr/001-modular-monolith.md) | 了解照片从上传到导出的处理流程，以及后端采用模块化单体的理由 |
 | [数据库 ER 图](03-architecture.md#数据实体与授权接口) · [数据约束](03-architecture.md#键与应用约束) | 核对表间关系、主外键、三范式与迁移路径 |
 | [深色观片](design/dark-photo-viewer.md) · [交互与接口对照表](design/dark-photo-viewer-validation.md#观片页交互与接口对照表) | 核对手机端的照片浏览、评分、授权和异常恢复 |
 | [API 契约](api/openapi.yaml) · [本地联调](api/local-walkthrough.md) | 区分现有接口与规划项，以合成数据验证行为 |

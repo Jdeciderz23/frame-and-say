@@ -1,115 +1,45 @@
-# 概要设计规约 · 架构与模块边界
+# 照有商量 · 架构设计
 
-照有商量采用 Vue 3 + TypeScript 前端和 Spring Boot 3.5 模块化单体，后端使用 Java 21。推荐算法和交付复核与业务代码一起部署。[ADR 001 · 后端部署边界](adr/001-modular-monolith.md) · [模块维护者](04-team-responsibilities.md)
-
-从照片上传到原图导出，系统按[身份与活动成员关系](api/authorization-boundaries.md)控制访问，按[照片版本和分享用途](#照片授权)判断能否入选。发起人确认清单后，系统会在打包前和发送前分别复核授权。[数据库 ER 图](#数据实体与授权接口) · [撤回与交付验收](design/consent-delivery-validation.md)
+照有商量让活动成员一起选合照。**评分表达个人喜好，授权决定照片能用在哪里。** 系统先核对出镜人的意愿，再从符合条件的照片中选出兼顾大家偏好的组合。
 
 ## 系统架构
 
-实线表示业务请求和持久化路径。虚线表示启用 OIDC 后的登录流程。浏览器随重定向访问身份提供方，应用后端处理授权码回调、换取令牌并用提供方公钥验签。图片读写经过后端的活动权限检查。
+![系统架构。浏览器经同源入口访问后端，后端处理活动、照片、授权、推荐和交付，分别读写 MySQL 和私有图片目录。](design/assets/system-architecture.svg)
 
-```mermaid
-flowchart LR
-  Browser["浏览器 · Vue 3"]
-  Proxy["Vite / Nginx"]
-  App["Spring Boot<br/>业务模块与会话"]
-  IdP["OIDC 提供方<br/>本地 Keycloak"]
-  DB[("MySQL 8.4<br/>业务记录与版本元数据")]
-  Files["私有图片目录<br/>原图与缩略图"]
+[放大查看系统架构图](design/assets/system-architecture.svg)
 
-  Browser -->|同源请求| Proxy
-  Proxy -->|/api| App
-  Browser -. 授权登录 .-> IdP
-  Browser -. 授权码回调 .-> App
-  App -. 服务发现、换取令牌和获取公钥 .-> IdP
-  App -->|JDBC 事务| DB
-  App -->|受控文件读写| Files
-```
-
-本机由 Vite 转发业务请求，Compose 使用 Nginx。开发演示和自动化测试可用 H2，持久化环境用 MySQL，表结构随 Flyway 迁移。文件保存到服务端私有目录，MinIO 目前有单独的 Compose 实验配置。[存储实测](api/photo-storage-validation.md) · [登录回调约定](api/identity-invitations.md)
+浏览器通过同一个入口访问相册和业务接口。实线表示业务请求和数据读写，虚线表示可选的登录流程。启用 OIDC 时，浏览器跳转到身份提供方登录，后端处理回调并建立会话。即使只看缩略图，后端也会先检查成员权限。
 
 ## 模块和调用方向
 
-```mermaid
-flowchart TB
-  Entry["控制器 · 取得当前身份"]
-  Event["活动"]
-  Member["成员与角色"]
-  Media["照片、版本与名单"]
-  Pref["个人评分"]
-  Consent["授权与资格"]
-  Delivery["清单与导出"]
-  Store["私有文件存储"]
-  Plan["推荐编排"]
-  Rules["纯 Java 选片规则"]
+后端按业务划分模块，统一部署在一个 Spring Boot 应用中。创建活动和登记发起人可以在同一个数据库事务中完成。推荐和导出也能共用一套授权规则。
 
-  Entry --> Event
-  Entry --> Media
-  Entry --> Pref
-  Entry --> Consent
-  Entry --> Delivery
-  Entry -. 分支接入 .-> Plan
-  Event --> Member
-  Media --> Member
-  Media --> Store
-  Pref --> Member
-  Pref -->|锁定版本| Media
-  Consent --> Member
-  Consent -->|核对版本和修订| Media
-  Delivery -->|两次复核| Consent
-  Delivery --> Store
-  Plan -. 活动范围 .-> Member
-  Plan -. 候选资格 .-> Consent
-  Plan -. 评分与带资格结论的候选 .-> Rules
-```
+![模块调用图。活动和照片管理调用成员模块，评分与授权查询照片目录，推荐和导出调用授权模块。](design/assets/module-calls.svg)
 
-箭头表示调用方使用的能力。照片目录查询由 `PhotoCatalog` 提供，授权模块读取版本和名单，照片交付模块调用授权服务复核。推荐编排读取成员、资格和评分，纯算法只接收整理好的输入。各模块的写入归属见下表。
-
-前端的 [views/](../frontend/src/views/) 组织活动、相册和领取邀请等路由页面，[components/](../frontend/src/components/) 承载照片换版、评分、分享决定、名单纠错及已确认清单等交互，[api/](../frontend/src/api/) 封装业务请求与响应类型。后端按 [业务包](../backend/src/main/java/com/groupphoto/consensus/) 组织代码。一次接口变更由接口提供者和调用方共同核对。
-
-## API 与持久化约定
-
-- [OpenAPI](api/openapi.yaml) 中的 `implemented` 表示当前联调入口，`planned` 表示接口草案。
-- 启用 OIDC 后，浏览器使用服务端会话，写请求携带 `X-CSRF-TOKEN`。后端按签发者与 subject 映射内部账号，活动内角色由成员关系确定。开发环境可用显式 Bearer 头联调合成身份。发起人可以创建和撤销邀请，已认证账号可以领取。管理员可暂停账号。部署环境的身份提供方按 D-06 确认。[登录验收](design/oidc-login-validation.md) · [身份与授权边界](api/authorization-boundaries.md) · [活动邀请验收](design/invitation-validation.md) · [账号处置验收](design/account-suspension-validation.md)
-- 业务错误使用 `application/problem+json`。未提供有效身份返回 `401`，活动成员或角色不足返回 `403`，资源不存在或不属于路径指定活动返回 `404`，名单修订过期返回 `409`。
-- 每个表保持清楚的写入归属。合入后的 Flyway 文件保留，新增变更使用下一版迁移。写入同时校验活动、照片及媒体版本的归属，数据库外键和唯一约束负责守住基本一致性。
-- 业务文件限定 JPEG/PNG，单文件最多 8 MiB，单次请求最多 9 MiB。服务端先核对格式、尺寸与像素上限，再解码和生成缩略图。成员通过受保护的接口读取缩略图。
-
-| 数据 | 写入归属 | 关键规则 |
-|---|---|---|
-| `events`、`event_creation_requests` | 活动 | 创建活动与调用成员模块写入发起人关系共用事务。同一人以相同请求键和参数重试时返回原活动。 |
-| `event_members`、`event_invitations` | 成员 | 每人每个活动仅一条成员记录。领取邀请时在同一事务写入领取者和成员关系。 |
-| `account_suspensions`、 `oidc_accounts` | 身份 | 暂停后拒绝受保护请求。显示名供名册辨认，稳定账号标识供成员和授权校验。 |
-| `photos`、`photo_versions`、`photo_subjects` | 照片 | 同一照片可有多个版本。发起人核实正式名单，有效变更递增 `subjectRevision`。 |
-| `photo_subject_corrections`、`photo_deletion_requests` | 照片 | 成员可报告名单错误。原上传者可申请删除，发起人批准后该照片退出相册和交付。 |
-| `photo_preferences` | 偏好 | 每人每版保留一条评分。未评分时没有记录，明确选「一般」时保存 `0`。 |
-| `photo_consents` | 授权 | 按本人、照片版本、用途和名单修订保存决定。 |
-| V11 的 `recommendation_results`、`recommendation_selected_versions`、`recommendation_reasons` | 推荐编排 | 按活动和用途保存最近一次生成的目标、入选顺序与汇总原因。成员读取时比较当前资格。 |
-| `confirmed_selections`、`confirmed_selection_items` | 照片交付 | 另行确认用途、版本和名单修订。导出时任一条目失效即整单拒绝。 |
-
-数据库事务覆盖业务表。上传会先写私有原图与缩略图，再提交版本元数据。元数据写入失败时按存储键尝试删除文件。若清理也失败，保留异常供排查。[照片存储实现](../backend/src/main/java/com/groupphoto/consensus/photo/PhotoService.java)
+箭头指向被调用的模块。图中省略了各模块重复的成员身份与角色检查。[放大查看模块图](design/assets/module-calls.svg) · [为什么采用模块化单体](adr/001-modular-monolith.md)
 
 ## 照片授权
 
-首次上传后名单处于未确认状态。发起人提交名单时携带其看到的 `subjectRevision`，名单变化后使用新的修订号。明确确认空名单也会形成已确认的上下文。参与者提交授权时携带同一修订号，过期请求返回 `409` 并提示刷新。
+小林出现在一张合照里。他给了高分，同意发到群里，但拒绝公开发布。即使所有人都喜欢这张照片，系统也会把它排除在公开发布的候选之外。
 
-授权用途采用 `INTERNAL_SHARE` 和 `PUBLIC_POST`。允许活动内查看缩略图属于成员访问权限。发布候选必须有已确认的名单，且名单内每个人都对该版本、用途和修订明确同意。拒绝或未确认时排除照片，不公开是谁拒绝。
+- **确认名单。** 发起人核对照片上的人，成员可以报告错漏。即使无人出镜，发起人也要明确确认空名单。
+- **按用途决定。** 群内分享和公开发布分别征求同意。只有名单上的每个人都明确同意，照片才可用于相应用途。分享进度不公开个人决定。
+- **变更后重新确认。** 增删出镜人后，新名单上的人需要重新决定。照片换版后，名单、评分和授权都从头开始。
 
-交付接口在打包前、打包完成后各复核一次整张清单，通过与名单及授权写入相同的照片行锁取得一致的检查结果。ZIP 在临时文件中准备，复核成功后才向客户端发送，随后删除临时文件。拒绝、名单变化或新版本会使旧清单无法交付，客户端需要重新确认。
+## 推荐与交付
 
-删除批准在同一照片行锁下标记不可访问并写入处置记录。相册、版本查询和分享进度随后排除整张照片，旧确认清单因版本不可用而拒绝交付。此流程保留内部文件和审核记录，文件保留期限由团队另行确定。
-
-## 推荐与成员只读
-
-发起人生成时锁定活动行，用同一批成员构造评分矩阵，在一个事务内更新推荐结果和两张明细表。成员按用途读取最近一次结果。候选版本、名单修订或用途资格变化时返回 `stale: true`。只改评分不会触发该标记。重算不改变活动默认目标和已确认清单。[生成与只读样例](api/recommendation-dto.md#recommendation-contract-examples)
-
-推荐模块负责选片和结果解释。应用层先校验访问范围，为每个可见照片版本取得授权结论，再把带有结论的候选版本、成员偏好和目标数量交给纯 Java 推荐模块。`CandidateFilter` 在过滤候选时一并统计排除原因，对当前用途已拒绝或待确认的版本计入 `AUTHORIZATION_REQUIRED`。候选不足时，过滤结果给出可用候选和数量缺口。对外只展示汇总原因和经确认的指标。输入输出与校验规则见[推荐输入输出契约](api/recommendation-dto.md)。
-
-算法先在合格候选中选取能使最低成员效用最大的版本。并列时依次比较总效用和版本 ID，得到可重复的结果。测试使用合成评分与普通总分排序作对照。未评分的效用处理和公平指标仍按需求规格阶段性评审。[选片接口](api/openapi.yaml)
+1. **生成推荐。** 发起人选择用途和张数。系统先排除授权不完整的照片，再逐张选片，优先照顾对已选照片满意度最低的成员。成员可以查看结果和汇总理由。
+2. **确认清单。** 发起人选定要交付的照片，系统记下用途、照片版本和当时的出镜名单修订号。重新推荐不会改变清单。普通成员只能看到清单中仍符合条件的照片。
+3. **导出原图。** 发起人通过后端接口导出 ZIP。系统在打包前和发送前各检查一次整份清单。只要其中一张照片有授权撤回、名单变更、换版或删除获批，整个压缩包都不会发出。[撤回与交付验收](design/consent-delivery-validation.md)
 
 ## 数据实体与授权接口
 
-本节是数据库 ER 图的维护入口。本图对应主线 [Flyway V1–V11](../backend/src/main/resources/db/migration/)。表名后缀 `_V10` 和 `_V11` 标注引入该表的迁移版本。关系上的 `FK` 表示数据库外键，`应用` 表示按标识在应用层关联。连线样式表示父表主键是否构成子表主键的一部分，外键以关系标签为准。
+一张照片可以有多个版本。每个版本单独保存评分和名单，每份授权还对应具体的名单修订和用途。MySQL 保存业务记录，私有目录保存原图和缩略图。本地演示可使用内存数据库 H2。
+
+<details>
+<summary>数据库 ER 图与表结构（Flyway V1–V11）</summary>
+
+图中 `FK` 表示数据库外键，`应用` 表示后端按标识核对的关系。外键用实线表示父表主键参与子表主键，用虚线表示其余情况。应用关联统一用虚线。图中的 `_V10`、`_V11` 标记建表版本，实际表名见 [Flyway 迁移脚本](../backend/src/main/resources/db/migration/)。
 
 ```mermaid
 erDiagram
@@ -264,54 +194,99 @@ erDiagram
 
 ### 键与应用约束
 
-| 关系 | 数据库约束 | 应用规则 |
+| 写入模块 | 数据表 | 约束与行为 |
 |---|---|---|
-| 活动与成员 | `event_members` 主键 `(event_id, user_id)`，`event_id` 外键指向活动，`role` 限发起人和参与者。 | 创建活动时同时写入发起人成员关系。版本、名单、评分和纠错都在活动范围内访问。 |
-| 照片与版本 | `photos` 唯一键 `(id, event_id)`，`photo_versions` 唯一键 `(photo_id, version_number)` 及 `(id, event_id)`。版本以 `(photo_id, event_id)` 关联所属照片。数据库允许一张照片有零到多个版本。 | 上传同时创建首版，浏览默认读最新版本。上传者按 `(event_id, uploader_id)` 查成员，旧照片允许 `uploader_id` 为空。 |
-| 版本与名单修订 | 当前修订保存在 `photo_versions.subject_revision`。`photo_subjects` 按 `(photo_version_id, subject_revision, user_id)` 去重，并以复合外键确认版本和成员同属一场活动。 | 名单按版本确认和递增修订。空名单也可确认，此时该修订没有出镜条目。应用按当前修订读取名单、处理纠错和校验写入。 |
-| 成员与评分 | `photo_preferences` 主键 `(photo_version_id, user_id)`，复合外键校验版本与成员属于同一活动，评分限定为 `-1`、`0`、`1`。 | 成员只写本人的版本评分。`0` 是已评中性，缺少记录表示未评。 |
-| 出镜条目与授权 | `photo_consents` 主键 `(photo_version_id, subject_revision, user_id, purpose)`，前三列外键指向精确出镜条目。用途限定为 `INTERNAL_SHARE` 或 `PUBLIC_POST`，决定限定为 `ALLOW` 或 `DENY`。 | 仅当前名单中的本人可提交决定。未写入表示待定，换版本、换修订和换用途均按各自的记录判定。 |
-| 最终清单与条目 | `confirmed_selections` 按 `id` 标识清单并存活动与用途。条目主键 `(selection_id, sort_order)`，唯一键 `(selection_id, photo_id)`。照片、版本、修订为留存标识，条目只有 `selection_id` 外键。 | 确认时至少提交一项，记录复核过的精确版本与名单修订。导出在读取图片前和打包后复核，任一项的版本、名单、授权等条件失效时整单返回 `409`。 |
-| V10 正式账号 | `oidc_accounts.user_id` 为内部账号主键，`identity_digest` 唯一。活动成员和暂停记录的用户 ID 继续独立保存。 | 以已验证的发行者和主体映射同一内部账号，保留演示环境已有的成员 ID。 |
-| V11 推荐结果与条目 | 结果主键 `(event_id, purpose)`，两个子表分别按 `(event_id, purpose, sort_order)` 和 `(event_id, purpose, reason_code)` 标识行。两个子表均以 `(event_id, purpose)` 关联结果并随父行级联删除。 | 每个活动及用途保存最近一次生成的结果。版本 ID 为快照引用，读取时比较当前资格指纹以识别过期。 |
+| 身份 | `oidc_accounts`、`account_suspensions` | 登录服务的签发者和用户标识共同确定内部账号。管理员暂停账号后，后端拒绝该账号访问受保护的资源。 |
+| 活动 | `events`、`event_creation_requests` | 操作者与请求键共同去重。使用同一键和相同参数重试会返回原活动。请求中的活动 ID 由应用核对。 |
+| 成员 | `event_members`、`event_invitations` | 每人每场活动只有一个角色。邀请令牌摘要唯一，领取邀请和加入活动同时生效。 |
+| 照片 | `photos`、`photo_versions`、`photo_subjects` | 上传时创建首版，版本号在照片内唯一。出镜条目按版本、名单修订和成员去重。确认空名单时没有出镜条目。 |
+| 照片 | `photo_subject_corrections`、`photo_deletion_requests` | 纠错建议与正式名单分开保存。原上传者可申请删除，每张照片最多一份申请。发起人批准后，所有版本停止对外提供，内部文件和审核记录保留。 |
+| 偏好 | `photo_preferences` | 每人每版一条评分，可选 −1、0、1。未评分没有记录，选「一般」则保存 0。 |
+| 授权 | `photo_consents` | 每条决定引用具体的出镜条目，并按用途区分允许和拒绝。缺少决定时视为待确认。 |
+| 推荐 | `recommendation_results`、`recommendation_selected_versions`、`recommendation_reasons` | 每场活动、每种用途保留最近一次结果。入选顺序和原因统计关联该结果，版本 ID 由应用核对。 |
+| 交付 | `confirmed_selections`、`confirmed_selection_items` | 条目按清单和顺序编号，同一张照片只能出现一次。每项保留照片、版本和名单修订，导出时逐项复核。 |
 
-V4 的创建请求以操作者和请求键去重，并存原始输入以便重放检查。V6 的删除申请以 `photo_id` 为主键，数据库限制每张照片至多一条。V7 的纠错建议由版本、修订、报告人和被报告人共同标识。V8 的邀请令牌摘要唯一，创建者和可空的领取者分别以活动内成员复合外键校验。V9 的暂停记录以目标账号为主键，处置权限来自系统管理员配置。
+</details>
+
+<details>
+<summary>评分、授权和推荐结果怎样保存</summary>
 
 ### 三范式核对与推荐快照
 
-以同一活动的成员 A 和同一照片的版本 V1、V2 为例。V1 的名单修订 1 中，A 可以评 `0`、群内分享选 `ALLOW`、公开发布选 `DENY`。评分和授权各行只保存一个值，满足第一范式。评分依赖 `(photo_version_id, user_id)` 整个键，授权决定依赖版本、名单修订、成员和用途整个键，满足第二范式对这两个业务值的要求。评分及授权决定无需复制成员姓名或照片属性，避免这些非键属性的传递依赖。V2 有自己的评分，V1 修订 2 下的授权也需重新判断或提交。
+小林给第 1 版合照评了 0 分，允许群内分享，拒绝公开发布。数据库保存一条评分和两条授权。名单变化后，评分仍然有效，授权需要重做。上传第 2 版后，旧版仍可查看，新评分和授权只能提交到当前版本。
 
-物理表有为一致性保留的冗余列。`photo_versions.event_id` 可通过所属照片推出，属于传递依赖。名单、评分和纠错表的 `event_id` 可由主键中的版本 ID 推出，属于部分依赖。这些列支持同活动复合外键，防止把其他活动的成员写进该版本。清单条目同时保留 `photo_id` 与 `photo_version_id`，以便约束同一清单每张照片只出现一次，并留下复核时的标识。幂等表保存的是创建时输入，活动目标数后来修改时，重放仍以该输入为准。
+- **第一范式。** 每条评分或授权记录只保存一个决定，不把多个用途合写在一个字段里。
+- **第二范式。** 评分值取决于版本和成员，授权决定还取决于名单修订和用途。这两个业务值都依赖各自的完整主键。
+- **第三范式。** 成员姓名和照片属性各自维护，评分和授权无需重复保存这些信息。
 
-在 V11 中，`events.desired_photo_count` 是活动保存的默认目标，`recommendation_results.requested_count` 是本次生成实际传入的目标。比如活动默认目标为 3，某用途只有 2 张可选时，首次生成可记录请求 3、选 2、缺 1。发起人用临时目标 2 重算后，同一活动和用途的快照记录请求 2、选 2、已完整，活动默认仍为 3。生成时事务内保存有序版本、原因统计和资格指纹，成员读取这次实际结果。重算与最终清单的确认是两项独立写入。 [推荐契约与迁移 PR #96](https://github.com/Jdeciderz23/frame-and-say/pull/96)
+部分表额外保留活动 ID，方便数据库通过复合外键保证版本和成员属于同一场活动。它在版本表中可由照片推得，在名单、评分和纠错表中可由主键的一部分推得，因此这些表没有严格遵循全部范式。清单同时保留照片 ID 和版本 ID，既能防止重复选片，也能核对当时确认的版本。
+
+**推荐快照。** 例如，活动默认选 3 张，符合条件的只有 2 张。按默认目标生成时会显示缺 1 张。发起人临时改选 2 张，结果就变为已选满。系统保存本次目标、入选顺序和汇总理由，活动默认目标仍为 3 张。
+
+选片时，系统逐张尝试加入候选照片，计算每位成员对入选照片的评分总和。每轮选取能让全组最低分最高的那张。未评分按 0 计算，并列时先比较全组总分，再按版本 ID 排序。成员查看结果时，若候选版本、名单修订或用途资格变化，后端返回 `stale: true`。仅修改评分不会触发此标记。[推荐算法与接口示例](api/recommendation-dto.md#recommendation-contract-examples)
+
+</details>
+
+<details>
+<summary>接口、图片存储与授权示例</summary>
+
+### API 与持久化约定
+
+- [OpenAPI](api/openapi.yaml) 用 `implemented` 标明已实现的接口，用 `planned` 标明规划项。[前端请求](../frontend/src/api/)和[后端业务模块](../backend/src/main/java/com/groupphoto/consensus/)共用这份约定。
+- 采用 [OIDC 登录](api/identity-invitations.md)时，浏览器以会话识别用户，写请求携带 `X-CSRF-TOKEN`。开发环境也可用测试令牌模拟不同成员。[登录与成员权限](api/authorization-boundaries.md)
+- 业务错误返回 `application/problem+json`。身份无效返回 `401`，权限不足返回 `403`，资源不存在或不属于指定活动返回 `404`，照片版本或名单修订过期返回 `409`。
+- 上传支持 JPEG 和 PNG，单个文件最多 8 MiB，整个请求最多 9 MiB。服务端校验格式、尺寸和像素数，先保存原图和缩略图，再写入版本记录。如果写库失败，后端会尝试清理文件并记录清理异常。[存储验证](api/photo-storage-validation.md)
+- 确认清单和导出时，后端使用与名单、授权写入相同的照片行锁核对状态。导出接口先把 ZIP 写入临时文件，复核通过后才发送，随后清理文件。[导出复核顺序图](../models/export-review-sequence.md)
+
+### 接口走查
+
+| 操作 | 接口 | 谁可以操作 |
+|---|---|---|
+| 创建活动、查看成员 | `createEvent`、`listEventMembers` | 已登录用户可创建活动，活动成员可查名册 |
+| 核实名单 | `confirmPhotoSubjects` | 仅发起人可确认正式名单 |
+| 评分 | `setMyPreference` | 活动成员只能修改自己的评分 |
+| 分享决定 | `getMyPublicationConsent`、`setMyPublicationConsent` | 成员可查本人状态，仅当前名单中的本人可提交决定 |
+| 推荐 | `selectPhotos`、`readSelectionSummary` | 发起人生成，活动成员查看 |
+| 确认与导出 | `confirmSelectionForExport`、`exportConfirmedPhotos` | 仅发起人可确认清单和导出原图 |
+
+假设小林在当前照片的第 2 次名单修订中。将下方标识替换为实际 ID，用小林的身份提交群内分享决定。
+
+```http
+PUT /api/events/{eventId}/photos/{photoId}/consents/me
+Content-Type: application/json
+
+{
+  "photoVersionId": "{photoVersionId}",
+  "subjectRevision": 2,
+  "purpose": "INTERNAL_SHARE",
+  "decision": "ALLOW"
+}
+```
+
+保存成功返回 `204`。重复确认同一份名单不会增加修订号。发起人增删出镜成员后，再提交修订 2 会返回 `409`。此时应刷新名单，由本人重新决定。查询 `PUBLIC_POST` 时只会得到公开发布的决定。[授权请求与错误恢复](api/authorization-boundaries.md#登录失败与名单过期后的恢复) · [从入组到导出的双账号验收](api/local-walkthrough.md#从入组到导出的双账号验收)
+
+</details>
+
+<details>
+<summary>数据库升级与验证范围</summary>
 
 ### 迁移升级核对
 
-| 版本 | 合入状态与说明 |
+| 版本 | 主要变化 |
 |---|---|
-| V1–V9 | `9b0c701` 为下方 H2 实验使用的 V9 基线。 |
-| V10 `oidc_accounts` | [PR #98](https://github.com/Jdeciderz23/frame-and-say/pull/98) 已合入 `main`（`bc31b57`）。新建正式账号表，已有活动、照片和演示成员无需回填。 |
-| V11 `recommendation_results` 及子表 | [PR #96](https://github.com/Jdeciderz23/frame-and-say/pull/96) 已合入 `main`（`c9e146b`）。新建结果、所选版本和原因三张表。 |
+| V1–V9 | 包含活动、相册、授权和清单等基础表。升级测试从 `9b0c701` 的 V9 开始。 |
+| [V10](https://github.com/Jdeciderz23/frame-and-say/pull/98) | 新增 `oidc_accounts`，保存登录身份与内部账号的对应关系。原有账号和活动无需回填。 |
+| [V11](https://github.com/Jdeciderz23/frame-and-say/pull/96) | 新增推荐结果、入选版本和汇总原因三张表。 |
 
-已有库先应用 V10 再应用 V11，也可在同一发布中按版本顺序应用。全新库按 V1–V11 初始化。Flyway 默认关闭乱序迁移，发布前检查包内同时具备所需的前序版本与原有迁移文件。当前主线已包含 V1–V11，仍需用该主线的构建产物在 MySQL 8.4 Compose 环境复验空库初始化和保留数据升级。 [Flyway 的乱序迁移设置](https://documentation.red-gate.com/flyway/reference/configuration/flyway-namespace/flyway-out-of-order-setting)
+已有数据库按顺序应用 V10、V11，新数据库从 V1 开始初始化。[Flyway 默认关闭乱序迁移](https://documentation.red-gate.com/flyway/reference/configuration/flyway-out-of-order-setting)。下面的记录只覆盖 H2。MySQL 8.4 的空库初始化和保留数据升级还需单独验证。
 
-**2026-12-17 迁移复测**　Windows、Java 21、Flyway 11.7.2，使用 H2 2.3.232 文件库及 `MODE=MySQL`。以 `9b0c701` 的 `demo` 应用验证旧接口。保留包内的 `classpath:db/migration`，通过额外的 Flyway `filesystem:` 位置加入 #98 的 `a272e20` 和 #96 的 `48c7b6a` 所含原始 SQL。以下结果记录这两份迁移与 V9 应用接口在 H2 中的兼容性。
+**2026 年 12 月 17 日复测**　在 Windows、Java 21、Flyway 11.7.2 环境下，使用 H2 2.3.232 文件库及 `MODE=MySQL`。保留 `9b0c701` 演示应用中的 V1–V9 脚本，通过 Flyway 的 `filesystem:` 路径加载 `a272e20` 和 `48c7b6a` 的 V10、V11 脚本。
 
 | 场景 | 实测结果 |
 |---|---|
 | 已有数据升级 | 先在 V9 通过 API 创建目标为 3 的活动、成员、照片和首版。保留数据库文件和私有图片目录，依次加入 V10、V11 并重启。每步均通过就绪探针，活动列表、照片列表和版本历史响应保持一致，缩略图响应及磁盘原图的 SHA-256 与升级前一致，匿名读取缩略图仍返回 `401`。V1–V9 的已安装校验和保持一致，新表存在。 |
 | 空库初始化 | 同时提供 V10、V11 后，以全新的 H2 文件启动。Flyway 依序成功安装 V1–V11，新增四张表存在，就绪探针正常，活动列表为空。 |
 
-#96 的升级集成测试在 V11 验证了三项行为。写入非法用途会被拒绝，推荐主表引用不存在的活动会被拒绝，删除推荐主表记录会级联清除所选版本和推荐原因两个子表中的对应记录。 [集成测试断言](https://github.com/Jdeciderz23/frame-and-say/blob/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9/backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java#L341-L365) [#102 迁移核对记录](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7726935667)
+V11 的集成测试还验证了非法用途和不存在的活动会被拒绝，删除主表记录会级联删除入选条目与推荐原因。[集成测试断言](https://github.com/Jdeciderz23/frame-and-say/blob/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9/backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java#L341-L365) · [迁移核对记录](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7726935667)
 
-### 接口走查
-
-| 操作与写入方 | 可验证的 API 示例与可见范围 |
-|---|---|
-| 活动／成员模块分别维护 events、event_members | `createEvent` 创建发起人成员关系，`listEventMembers` 仅供本活动成员 |
-| 照片模块维护 photos、photo_versions、photo_subjects、photo_subject_corrections | 活动成员按照片版本及名单修订提交纠错，由发起人查看并核实。`confirmPhotoSubjects` 仅发起人可写正式名单，提交旧修订返回 409。 |
-| 偏好模块维护 photo_preferences | `setMyPreference` 只写自己的版本评分，0 和缺少记录分别表示中性、未评 |
-| 授权模块维护 photo_consents | `getMyPublicationConsent` 读取本人状态，`setMyPublicationConsent` 限当次名单中的本人；同一版本、用途和修订分别判定 |
-| 推荐模块消费结论 | 发起人用 `selectPhotos` 生成推荐，活动成员用 `readSelectionSummary` 读取最近一次推荐。解释只含汇总原因和效用，个人授权决定仅本人可见。 |
-
-写入分享决定时，成员须提交所见的照片版本和名单修订号。若发起人已更正名单，旧修订会返回 `409`，成员需要核对新名单并重新决定。[授权请求与错误恢复](api/authorization-boundaries.md#登录失败与名单过期后的恢复) · [从入组到导出的双账号验收](api/local-walkthrough.md#从入组到导出的双账号验收)
+</details>
