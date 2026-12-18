@@ -11,7 +11,7 @@
 | [分析模型源文件](../models/) · [课堂投屏预览](../models/previews/) | [相册类图](../models/album-analysis.mmd)、[分享决定状态图](../models/consent-state.mmd)、[UC-15 推荐顺序图](../models/recommendation-sequence.md)、[UC-22 导出复核顺序图](../models/export-review-sequence.md) |
 | [调研报告](10-research-report.md) · [调研计划](01-research-plan.md) | 查阅公开证据、适用人群和待验证的问题 |
 | [用户故事清单](09-user-stories.md) · [角色与用例](02-users-and-use-cases.md) | 24 条功能用户故事与 4 条非功能需求，逐条列出用户场景、Given/When/Then 验收标准、后续用例及负责人 |
-| [概要设计规约](03-architecture.md) · [ADR 001](adr/001-modular-monolith.md) | 查阅架构图、调用方向、写入职责及模块化单体的选型依据 |
+| [系统架构](03-architecture.md#系统架构) · [模块调用](03-architecture.md#模块和调用方向) · [数据设计](03-architecture.md#数据实体与授权接口) | 了解合照如何从上传、授权、推荐到导出，以及[后端为何采用模块化单体](adr/001-modular-monolith.md) |
 | [第 6 课走查](design/architecture-walkthrough.md) · [模块维护者](04-team-responsibilities.md) | 以同一场活动串起 ER 图、登录、推荐与交付，核对接口和各分支证据 |
 | [移动端设计方向 · 深色观片](design/dark-photo-viewer.md) | 查看三张参考图、现有接口边界与手机验收路径。分工见 [11 月 30 日至 12 月 6 日周计划](https://github.com/Jdeciderz23/frame-and-say/issues/75) |
 | [API 契约](api/openapi.yaml) · [本地联调](api/local-walkthrough.md) | 区分现有接口与规划项，以合成数据验证行为 |
