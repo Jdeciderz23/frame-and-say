@@ -1,6 +1,6 @@
 # OIDC 登录和应用会话验收
 
-对应 [#21](https://github.com/Jdeciderz23/frame-and-say/issues/21)、[US-11／UC-01](../11-srs.md#uc-01) 和 [本周分工 #95](https://github.com/Jdeciderz23/frame-and-say/issues/95)。
+对应 [#21](https://github.com/Jdeciderz23/frame-and-say/issues/21)、[US-11／UC-01](../11-srs.md#uc-01)。
 
 ## 联调环境
 
