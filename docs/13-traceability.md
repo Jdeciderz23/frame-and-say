@@ -1,6 +1,6 @@
 # 需求追溯矩阵
 
-供第 5 课使用的追溯矩阵 v1 覆盖 24 条功能需求、4 条质量需求和 24 个用例。评分、按用途分享、推荐和导出四条路径可逐一核对图源与测试。[课堂走查](design/analysis-walkthrough.md)
+追溯矩阵 v1 覆盖 24 条功能需求、4 条质量需求和 24 个用例。[核心用例的分析模型与实测](#核心用例的分析模型与实测)列出评分、按用途分享、推荐和导出的图源与测试。
 
 从需求 ID 可进入 SRS 的验收场景，再按用例编号找到分析模型元素。表中未另附图名的领域类和操作均见[相册分析类图](../models/album-analysis.mmd)。里程碑表示目标增量。已完成的验收可在下方实测记录或对应 Issue 查阅。
 
@@ -37,7 +37,7 @@
 
 ## 核心用例的分析模型与实测
 
-第 4 课在合照 V2 上核对评分与两种用途的决定，随后用四个候选版本演示推荐，再用一份已确认清单检查两次导出复核。项目需求基线和模块分工分别记录在[基线任务 #19](https://github.com/Jdeciderz23/frame-and-say/issues/19)和[周计划 #75](https://github.com/Jdeciderz23/frame-and-say/issues/75)。
+在合照 V2 上分别验证评分和两种用途的授权，再用四个候选版本核对推荐结果。导出时对同一份已确认清单检查打包前和发送前的两次复核。
 
 | 需求与用例 | 图中要核对的关系或操作 | 任务与验证记录 |
 |---|---|---|
@@ -49,7 +49,7 @@
 | [US-22 · UC-21 确认最终清单](11-srs.md#uc-21) | 发起人确认本次用途、精确版本和名单修订。推荐组合与正式清单在类图上对应两个领域类。 | [#41](https://github.com/Jdeciderz23/frame-and-say/issues/41) · [清单与导出集成测试](../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) |
 | [US-10 · UC-22 导出经过复核的照片](11-srs.md#uc-22) | 互查两个时刻：初检拒绝时尚未读取原图，打包期间许可撤回时在发送前拒绝整单。 | [#42](https://github.com/Jdeciderz23/frame-and-say/issues/42) · [双重复核顺序图和证据](../models/export-review-sequence.md) |
 
-| 模型 | 课堂查看 | 可编辑源文件与说明 |
+| 模型 | 图像预览 | 可编辑源文件与说明 |
 |---|---|---|
 | 相册分析类图 | [查看领域类、职责和多重性](../models/previews/album-analysis.png) | [类图源文件](../models/album-analysis.mmd) |
 | 本人分享决定状态图 | [查看正常迁移、异常与失效](../models/previews/consent-state.png) | [状态图源文件](../models/consent-state.mmd) |

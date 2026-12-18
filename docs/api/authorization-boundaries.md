@@ -68,7 +68,7 @@ HTTP 验证使用进程环境中的随机凭据，临时日志与状态写入忽
 
 本机 Docker 引擎尚未运行，未完成本机 MySQL 实连。增强脚本的 MySQL 结果及重启持久化验证以本 PR 的 `mysql-compose` CI 为准。新版本上传、导出和正式身份不属于本轮已实现能力。
 
-## 第六周登录、成员与本人授权联调
+## 登录、成员与本人授权联调
 
 对应 [#101](https://github.com/Jdeciderz23/frame-and-say/issues/101)。登录和浏览器会话按 [PR #98 的提交 a272e20](https://github.com/Jdeciderz23/frame-and-say/commit/a272e20754583925e9bc24d330019a696bcfc7de) 验证，对照[该提交的 OpenAPI](https://github.com/Jdeciderz23/frame-and-say/blob/a272e20754583925e9bc24d330019a696bcfc7de/docs/api/openapi.yaml)。活动成员和本人授权的业务规则见[主线接口契约](openapi.yaml)。复现使用 [Keycloak 夹具及浏览器步骤](https://github.com/Jdeciderz23/frame-and-say/blob/a272e20754583925e9bc24d330019a696bcfc7de/docs/design/oidc-login-validation.md)。
 

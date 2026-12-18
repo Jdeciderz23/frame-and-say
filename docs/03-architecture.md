@@ -1,8 +1,8 @@
 # 概要设计规约 · 架构与模块边界
 
-照有商量采用 Vue 3 + TypeScript 前端和 Spring Boot 3.5 模块化单体。五名成员按业务模块分工，后端编译目标为 Java 21。推荐算法和交付复核与业务代码一起部署。[ADR 001 · 后端部署边界](adr/001-modular-monolith.md) · [模块维护者](04-team-responsibilities.md) · [第 6 课走查](design/architecture-walkthrough.md)
+照有商量采用 Vue 3 + TypeScript 前端和 Spring Boot 3.5 模块化单体，后端使用 Java 21。推荐算法和交付复核与业务代码一起部署。[ADR 001 · 后端部署边界](adr/001-modular-monolith.md) · [模块维护者](04-team-responsibilities.md)
 
-本轮设计以[同一场活动的七步验收](design/architecture-walkthrough.md#同一场活动的验收路径)串起四份分工。王子轩负责[观片和失败恢复](https://github.com/Jdeciderz23/frame-and-say/issues/100)，郭炫君核对[登录与授权](api/authorization-boundaries.md)，唐独彪验证[成员读取推荐](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7726935667)，周力扬维护[ER 图与迁移验收](https://github.com/Jdeciderz23/frame-and-say/pull/106)。下方 ER 图覆盖主线 Flyway V1–V11，包括 V10 的 OIDC 账号映射和 V11 的推荐结果三表。
+从照片上传到原图导出，系统按[身份与活动成员关系](api/authorization-boundaries.md)控制访问，按[照片版本和分享用途](#照片授权)判断能否入选。发起人确认清单后，系统会在打包前和发送前分别复核授权。[数据库 ER 图](#数据实体与授权接口) · [撤回与交付验收](design/consent-delivery-validation.md)
 
 ## 系统架构
 
