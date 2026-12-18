@@ -1,6 +1,6 @@
 # ADR 001 · 后端采用模块化单体
 
-**项目采用的方案**　五人维护一个 Spring Boot 应用。身份、活动、成员、照片、评分、授权和推荐按业务分包，各模块维护自己的写入规则。前端独立构建，OIDC 身份提供方独立运行，图片放在私有目录。[系统架构与调用方向](../03-architecture.md) · [分工](../04-team-responsibilities.md)
+**项目采用的方案**　五人维护一个 Spring Boot 应用。身份、活动、成员、照片、评分、授权和推荐按业务分包，各模块维护自己的写入规则。前端独立构建，OIDC 身份提供方独立运行，图片放在私有目录。[系统架构与调用方向](../03-architecture.md) · [模块维护者](../04-team-responsibilities.md)
 
 ## 为什么选这个边界
 
@@ -14,4 +14,4 @@
 
 图片解码、ZIP 打包和选片共享后端资源，任一模块变更都要重新部署整个应用。文件写入也无法随数据库事务自动回滚。当前上传先落私有文件，元数据写入失败时按存储键尝试清理。导出先复核，再暂存 ZIP，发送前重新核对整单。[上传实现](../../backend/src/main/java/com/groupphoto/consensus/photo/PhotoService.java) · [交付复核](../../models/export-review-sequence.md)
 
-如果压测显示图片处理持续拖慢其他请求，或某模块需要独立扩容和发布，先记录瓶颈，再评估拆分。拆分方案须能重现打包中撤回许可导致整单拒绝的结果。[撤回与整单交付测试](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) · [设计任务 #99](https://github.com/Jdeciderz23/frame-and-say/issues/99)
+如果压测显示图片处理持续拖慢其他请求，或某模块需要独立扩容和发布，先记录瓶颈，再评估拆分。拆分方案须能重现打包中撤回许可导致整单拒绝的结果。[撤回与整单交付测试](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java)

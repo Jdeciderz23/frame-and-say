@@ -1,8 +1,8 @@
 # 概要设计规约 · 架构与模块边界
 
-照有商量采用 Vue 3 + TypeScript 前端和 Spring Boot 3.5 模块化单体。五名成员按业务模块分工，后端编译目标为 Java 21。推荐算法和交付复核与业务代码一起部署。[ADR 001 · 后端部署边界](adr/001-modular-monolith.md) · [模块维护者](04-team-responsibilities.md) · [第 6 课走查](design/architecture-walkthrough.md)
+照有商量采用 Vue 3 + TypeScript 前端和 Spring Boot 3.5 模块化单体，后端使用 Java 21。推荐算法和交付复核与业务代码一起部署。[ADR 001 · 后端部署边界](adr/001-modular-monolith.md) · [模块维护者](04-team-responsibilities.md)
 
-本轮设计以[同一场活动的七步验收](design/architecture-walkthrough.md#同一场活动的验收路径)串起四份分工。王子轩负责[观片和失败恢复](https://github.com/Jdeciderz23/frame-and-say/issues/100)，郭炫君核对[登录与授权](api/authorization-boundaries.md)，唐独彪验证[成员读取推荐](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7726935667)，周力扬维护[ER 图与迁移验收](https://github.com/Jdeciderz23/frame-and-say/pull/106)。下方 ER 图覆盖主线 Flyway V1–V11，包括 V10 的 OIDC 账号映射和 V11 的推荐结果三表。
+从照片上传到原图导出，系统按[身份与活动成员关系](api/authorization-boundaries.md)控制访问，按[照片版本和分享用途](#照片授权)判断能否入选。发起人确认清单后，系统会在打包前和发送前分别复核授权。[数据库 ER 图](#数据实体与授权接口) · [撤回与交付验收](design/consent-delivery-validation.md)
 
 ## 系统架构
 
@@ -314,6 +314,4 @@ V4 的创建请求以操作者和请求键去重，并存原始输入以便重�
 | 授权模块维护 photo_consents | `getMyPublicationConsent` 读取本人状态，`setMyPublicationConsent` 限当次名单中的本人；同一版本、用途和修订分别判定 |
 | 推荐模块消费结论 | 发起人用 `selectPhotos` 生成推荐，活动成员用 `readSelectionSummary` 读取最近一次推荐。解释只含汇总原因和效用，个人授权决定仅本人可见。 |
 
-接口变更在 [#7](https://github.com/Jdeciderz23/frame-and-say/issues/7) 跟踪。可用两场活动、两名成员、两个用途和一次名单变更走查 US-04、06、07、09，再记录审阅人、问题、结论和对应 PR。
-
-**接口走查样例（合成数据）**　以本活动成员 B 的令牌调用 `PUT /api/events/{E}/photos/{P}/consents/me`，其中 E、P 换成已创建的活动和照片 ID，V 换成实际版本 UUID。请求体为 `{"photoVersionId":"V","subjectRevision":2,"purpose":"INTERNAL_SHARE","decision":"ALLOW"}`。B 在修订 2 的名单中时预期返回 204。发起人随后修改名单，B 用修订 2 再次提交应返回 409。读取 `GET /api/events/{E}/photos/{P}/consents/me?photoVersionId=V&purpose=PUBLIC_POST` 只能取得当前用户在公开用途下的状态。逐步操作见[本机 API 联调](api/local-walkthrough.md)。
+写入分享决定时，成员须提交所见的照片版本和名单修订号。若发起人已更正名单，旧修订会返回 `409`，成员需要核对新名单并重新决定。[授权请求与错误恢复](api/authorization-boundaries.md#登录失败与名单过期后的恢复) · [从入组到导出的双账号验收](api/local-walkthrough.md#从入组到导出的双账号验收)

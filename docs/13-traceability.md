@@ -1,6 +1,6 @@
 # 需求追溯矩阵
 
-供第 5 课使用的追溯矩阵 v1 覆盖 24 条功能需求、4 条质量需求和 24 个用例。评分、按用途分享、推荐和导出四条路径可逐一核对图源与测试。[课堂走查](design/analysis-walkthrough.md)
+追溯矩阵 v1 覆盖 24 条功能需求、4 条质量需求和 24 个用例。[核心用例的分析模型与实测](#核心用例的分析模型与实测)列出评分、按用途分享、推荐和导出的图源与测试。
 
 从需求 ID 可进入 SRS 的验收场景，再按用例编号找到分析模型元素。表中未另附图名的领域类和操作均见[相册分析类图](../models/album-analysis.mmd)。里程碑表示目标增量。已完成的验收可在下方实测记录或对应 Issue 查阅。
 
@@ -37,7 +37,7 @@
 
 ## 核心用例的分析模型与实测
 
-第 4 课在合照 V2 上核对评分与两种用途的决定，随后用四个候选版本演示推荐，再用一份已确认清单检查两次导出复核。项目需求基线和模块分工分别记录在[基线任务 #19](https://github.com/Jdeciderz23/frame-and-say/issues/19)和[周计划 #75](https://github.com/Jdeciderz23/frame-and-say/issues/75)。
+[双账号验收](api/local-walkthrough.md#从入组到导出的双账号验收)使用一张合照核对评分、分用途授权、成员只读和整单失效。[四候选样例](api/recommendation-dto.md#四候选联调)单独验证资格过滤、排序与数量缺口。
 
 | 需求与用例 | 图中要核对的关系或操作 | 任务与验证记录 |
 |---|---|---|
@@ -49,7 +49,7 @@
 | [US-22 · UC-21 确认最终清单](11-srs.md#uc-21) | 发起人确认本次用途、精确版本和名单修订。推荐组合与正式清单在类图上对应两个领域类。 | [#41](https://github.com/Jdeciderz23/frame-and-say/issues/41) · [清单与导出集成测试](../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) |
 | [US-10 · UC-22 导出经过复核的照片](11-srs.md#uc-22) | 互查两个时刻：初检拒绝时尚未读取原图，打包期间许可撤回时在发送前拒绝整单。 | [#42](https://github.com/Jdeciderz23/frame-and-say/issues/42) · [双重复核顺序图和证据](../models/export-review-sequence.md) |
 
-| 模型 | 课堂查看 | 可编辑源文件与说明 |
+| 模型 | 图像预览 | 可编辑源文件与说明 |
 |---|---|---|
 | 相册分析类图 | [查看领域类、职责和多重性](../models/previews/album-analysis.png) | [类图源文件](../models/album-analysis.mmd) |
 | 本人分享决定状态图 | [查看正常迁移、异常与失效](../models/previews/consent-state.png) | [状态图源文件](../models/consent-state.mmd) |
@@ -62,7 +62,7 @@
 - 沿照片核对出镜者。照片由活动收录，可追溯原上传者，早期照片允许缺少此记录。每张照片至少有一个版本。成员针对出镜名单修订提出名单纠错建议，发起人核实后更新正式名单。首次确认空名单也会产生新修订。每个出镜条目可分别记录群内和公开两个用途的分享决定。
 - 从推荐走到交付。用途资格汇总当前修订的决定，推荐组合据此筛选，再参考个人评分选片。发起人另行确认最终清单，固定交付版本、修订和用途。原上传者可提出照片删除申请。发起人批准后，该照片退出后续交付，包含它的旧清单整单失效。[名单与用途资格规则](../backend/src/main/java/com/groupphoto/consensus/authorization/Publications.java) · [撤回与整单交付验收](design/consent-delivery-validation.md)
 
-**复核记录（2026-11-29）。** 评分、授权和推荐共 26 项测试通过。其中 `purposesAreIndependentAndRevocationChangesEligibility` 和 `rosterChangeRequiresRefreshAndNewExplicitDecisions` 通过授权服务复核用途隔离和名单修订。另在 #79 的提交 `140e413` 复跑四候选契约测试，输入已含资格。待确认的 V3 和高分被拒的 V4 均被排除，两次调用均按 V1、V2 返回。推荐 HTTP 入口在契约中标为 `planned`。分享决定的关闭、拒绝越权提交和过期恢复见[两身份验收](design/consent-validation.md)。[推荐契约](api/recommendation-dto.md) · [四候选场景 PR #79](https://github.com/Jdeciderz23/frame-and-say/pull/79)
+**复核记录（2026-11-29）。** 评分、授权和推荐共 26 项测试通过。其中 `purposesAreIndependentAndRevocationChangesEligibility` 和 `rosterChangeRequiresRefreshAndNewExplicitDecisions` 通过授权服务复核用途隔离和名单修订。另在 #79 的提交 `140e413` 复跑四候选契约测试，输入已含资格。待确认的 V3 和高分被拒的 V4 均被排除，两次调用均按 V1、V2 返回。当时推荐 HTTP 入口仍处于规划阶段，当前请求与响应见[推荐契约样例](api/recommendation-dto.md#recommendation-contract-examples)。分享决定的关闭、拒绝越权提交和过期恢复见[两身份验收](design/consent-validation.md)。[推荐契约](api/recommendation-dto.md) · [四候选场景 PR #79](https://github.com/Jdeciderz23/frame-and-say/pull/79)
 
 **复测记录（2026-12-05）。** US-05 和 US-06 在新版观片复现评分、分用途授权、取消和过期恢复。US-08 由推荐接口读取实际活动数据，US-18 至 US-20 通过同一四候选活动核对解释、缺口和重算。[新版观片复测](design/dark-photo-viewer-validation.md#dark-viewer-branch-check) · [推荐接口联调](api/recommendation-dto.md#recommendation-http-check)
 
