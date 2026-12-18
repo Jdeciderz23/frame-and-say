@@ -114,6 +114,16 @@ if (phase === 'create') {
   });
   assert.equal((await readConsent('PUBLIC_POST')).decision, 'ALLOW');
   assert.equal((await readConsent('PUBLIC_POST', organizer)).decision, 'ALLOW');
+  const selections = `${root}/selections`;
+  const publicSelection = `${selections}?purpose=PUBLIC_POST`;
+  const generate = { method: 'POST', token: organizer, body: { purpose: 'PUBLIC_POST', count: 2 } };
+  await request(publicSelection, { token: participant, status: 404 });
+  await request(selections, { ...generate, token: participant, status: 403 });
+  const first = await (await request(selections, generate)).json();
+  assert.deepEqual(first.selectedPhotoVersionIds, [photo.photoVersionId]);
+  assert.equal(first.stale, false);
+  assert.deepEqual(await (await request(publicSelection, { token: participant })).json(), first);
+  await request(`${selections}?purpose=INTERNAL_SHARE`, { token: participant, status: 404 });
   const versions = `${resource}/versions`;
   const edit = new FormData();
   edit.set('baseVersionId', photo.photoVersionId);
@@ -125,6 +135,7 @@ if (phase === 'create') {
   assert.equal(saved.photo.photoId, photo.photoId);
   assert.notEqual(saved.photo.photoVersionId, photo.photoVersionId);
   assert.equal(saved.photo.rosterConfirmed, false);
+  assert.deepEqual(await (await request(publicSelection, { token: participant })).json(), { ...first, stale: true });
   await request(versions, { method: 'POST', token: organizer, body: edit, status: 409 });
   const nextConsent = await (await request(`${consents}?photoVersionId=${saved.photo.photoVersionId}&purpose=PUBLIC_POST`, { token: participant })).json();
   assert.equal(nextConsent.canDecide, false);
@@ -148,8 +159,13 @@ if (phase === 'create') {
   await request(`${resource}/preferences/me`, {
     method: 'PUT', token: participant, status: 204, body: { photoVersionId: latestVersionId, value: 0 },
   });
+  const selection = await (await request(selections, generate)).json();
+  assert.deepEqual(selection.selectedPhotoVersionIds, [latestVersionId]);
+  assert.equal(selection.requestedCount, 2);
+  assert.equal(selection.stale, false);
+  assert.deepEqual(selection.reasons, [{ code: 'INSUFFICIENT_CANDIDATES', photoCount: 1 }]);
   writeFileSync(statePath, JSON.stringify({
-    eventId, desiredPhotoCount, photoId: photo.photoId,
+    eventId, desiredPhotoCount, photoId: photo.photoId, selection,
     thumbnails: [
       { url: saved.photo.thumbnailUrl, versionId: saved.photo.photoVersionId, bytes: latestThumbnail.toString('base64') },
       { url: photo.thumbnailUrl, versionId: photo.photoVersionId, bytes: originalThumbnail.toString('base64') },
@@ -157,12 +173,14 @@ if (phase === 'create') {
   }), { mode: 0o600 });
   console.log('Membership, personal consent and separate photo versions verified through the proxy');
 } else {
-  const { eventId, desiredPhotoCount = 1, photoId, thumbnails } = JSON.parse(readFileSync(statePath, 'utf8'));
+  const { eventId, desiredPhotoCount = 1, photoId, thumbnails, selection } = JSON.parse(readFileSync(statePath, 'utf8'));
   const events = await (await request('/api/events', { token: participant })).json();
   const event = events.find((item) => item.id === eventId);
   assert.ok(event, 'Event membership must persist across restart');
   assert.equal(event.desiredPhotoCount, desiredPhotoCount, 'The saved event target must persist across restart');
   const root = `/api/events/${eventId}`;
+  const persisted = await request(`${root}/selections?purpose=PUBLIC_POST`, { token: participant });
+  assert.deepEqual(await persisted.json(), selection, 'The latest selection and reasons must survive restart');
   const photos = await (await request(`${root}/photos`, { token: participant })).json();
   assert.equal(photos.find(photo => photo.photoId === photoId)?.photoVersionId, thumbnails[0].versionId);
   const resource = `${root}/photos/${photoId}`;
@@ -179,5 +197,5 @@ if (phase === 'create') {
   assert.equal(consent.decision, 'ALLOW');
   assert.equal(consent.canDecide, true);
   await request(thumbnails[0].url, { status: 401 });
-  console.log('Activity, both photo versions, rating and consent retained across restart');
+  console.log('Activity, photo versions, rating, consent and recommendation retained across restart');
 }

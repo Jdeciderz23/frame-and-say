@@ -18,7 +18,7 @@ A 为 `organizer`，B 为 `participant`。A 创建活动 E 并通过联调成员
 | B 在合照 V 的群内用途选择拒绝并确认，再切到公开用途。A 刷新相册重新选择。 | 群内撤回生效，公开仍允许。重新读取的群内可选集合只含 K。 | PUT 返回 `204`，两用途读回 `DENY / ALLOW`。A 刷新后 V 显示「需处理」，可选项从两张变为一张。 `GET E/consent-progress?purpose={用途}` 返回的资格一致。 |
 | A 请求旧清单的 ZIP，再确认仅包含 K 的新清单并下载。 | 旧清单整单冲突，重新确认后才交付仍合格的 K。 | 旧清单返回 `409` 和 Problem Detail JSON，附件头为空。新清单返回 `201`，新 ZIP 返回 `200`，解压仅含 K 的原图，字节与上传文件一致。再次请求旧清单仍为 `409`。 |
 
-集成测试 `revocationRemovesTheCandidateAndRequiresANewConfirmedSelectionBeforeDelivery` 使用授权服务实时读取同一批版本的资格，再交给 `FairSelector.select`。目标两张，K 在两人的评分均为 0，V 均为 +1。撤回前算法返回 V、K，撤回后仅返回 K，并报告一张需要授权及一张缺口。浏览器使用现有清单确认入口复验候选变化，推荐 HTTP 端点在 OpenAPI 中标为 `planned`。 [集成测试](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) · [推荐输入输出契约](../api/recommendation-dto.md)
+集成测试 `revocationRemovesTheCandidateAndRequiresANewConfirmedSelectionBeforeDelivery` 使用授权服务实时读取同一批版本的资格，再交给 `FairSelector.select`。目标两张，K 在两人的评分均为 0，V 均为 +1。撤回前算法返回 V、K，撤回后仅返回 K，并报告一张需要授权及一张缺口。本次验收在浏览器中通过清单确认入口复验候选变化。后续新增的推荐 HTTP 端点可按[双账号验收步骤](../api/local-walkthrough.md#从入组到导出的双账号验收)复测。 [集成测试](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) · [推荐输入输出契约](../api/recommendation-dto.md)
 
 ## #47 隔离活动与整单复核
 

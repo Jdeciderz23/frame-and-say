@@ -11,6 +11,7 @@ function recommendation(overrides: Partial<Recommendation> = {}): Recommendation
     requestedCount: 1,
     selectedPhotoVersionIds: ['v1'],
     complete: true,
+    stale: false,
     reasons: [],
     metrics: { eligiblePhotoCount: 1, minimumMemberUtility: 1, totalMemberUtility: 1 },
     ...overrides,

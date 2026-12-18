@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 410" width="900" height="410"
+     role="img" aria-labelledby="title description" lang="zh-CN">
+  <title id="title">后端的主要模块调用</title>
+  <desc id="description">活动和照片管理调用成员模块。偏好和授权读取照片目录。推荐与导出共用授权判断。照片管理写入图片，导出读取原图。箭头指向被调用方。</desc>
+  <style>
+    text { font-family: Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; text-anchor: middle; fill: #41556e; font-size: 17px }
+    .heading { fill: #20324b; font-size: 21px; font-weight: 600 }
+    .call { fill: #405a78; font-size: 16px; font-weight: 500 }
+    .box { fill: #fff; stroke: #b6c9e1; stroke-width: 1.5 }
+    .shared { fill: #e8f1ff; stroke: #95b9eb; stroke-width: 1.5 }
+    .storage { fill: #ebf8f5; stroke: #92cabe; stroke-width: 1.5 }
+  </style>
+  <rect width="900" height="410" fill="#f7f9fc"/>
+
+  <!-- 每条箭头由调用方指向所使用的能力 -->
+  <g fill="none" stroke="#48688e" stroke-width="2">
+    <path d="M222 63H340 M678 63H560 M222 205H340 M222 347H340 M678 347H560"/>
+    <path d="M780 108V152 M780 302V258 M450 302V258"/>
+  </g>
+  <path fill="#48688e" d="M347 63l-10-6v12Z M553 63l10-6v12Z M347 205l-10-6v12Z M347 347l-10-6v12Z M553 347l10-6v12Z
+                          M780 159l-6-10h12Z M780 251l-6 10h12Z M450 251l-6 10h12Z"/>
+  <text class="call" x="285" y="51">登记发起人</text>
+  <text class="call" x="615" y="51">检查成员权限</text>
+  <text class="call" x="285" y="193">锁定当前版本</text>
+  <text class="call" x="285" y="335">查询候选资格</text>
+  <text class="call" x="615" y="335">复核整份清单</text>
+  <text class="call" x="730" y="140">保存图片</text>
+  <text class="call" x="730" y="282">读取原图</text>
+  <text class="call" x="373" y="282">核对版本与名单</text>
+
+  <g transform="translate(18 18)">
+    <rect class="box" width="204" height="90" rx="12"/>
+    <text class="heading" x="102" y="37">活动</text>
+    <text x="102" y="67">管理活动与选片目标</text>
+  </g>
+  <g transform="translate(348 18)">
+    <rect class="shared" width="204" height="90" rx="12"/>
+    <text class="heading" x="102" y="37">成员与角色</text>
+    <text x="102" y="67">成员关系与邀请</text>
+  </g>
+  <g transform="translate(678 18)">
+    <rect class="box" width="204" height="90" rx="12"/>
+    <text class="heading" x="102" y="37">照片管理</text>
+    <text x="102" y="67">上传、换版与删除</text>
+  </g>
+  <g transform="translate(18 160)">
+    <rect class="box" width="204" height="90" rx="12"/>
+    <text class="heading" x="102" y="37">个人偏好</text>
+    <text x="102" y="67">记录每人每版的评分</text>
+  </g>
+  <g transform="translate(348 160)">
+    <rect class="shared" width="204" height="90" rx="12"/>
+    <text class="heading" x="102" y="37">照片目录</text>
+    <text x="102" y="67">当前版本与出镜名单</text>
+  </g>
+  <g transform="translate(678 160)">
+    <rect class="storage" width="204" height="90" rx="12"/>
+    <text class="heading" x="102" y="37">图片存储</text>
+    <text x="102" y="67">原图与缩略图</text>
+  </g>
+  <g transform="translate(18 302)">
+    <rect class="box" width="204" height="90" rx="12"/>
+    <text class="heading" x="102" y="37">推荐选片</text>
+    <text x="102" y="67">根据成员评分选片</text>
+  </g>
+  <g transform="translate(348 302)">
+    <rect class="shared" width="204" height="90" rx="12"/>
+    <text class="heading" x="102" y="37">分享授权</text>
+    <text x="102" y="67">逐人核对指定用途</text>
+  </g>
+  <g transform="translate(678 302)">
+    <rect class="box" width="204" height="90" rx="12"/>
+    <text class="heading" x="102" y="37">清单与导出</text>
+    <text x="102" y="67">确认清单与打包</text>
+  </g>
+</svg>

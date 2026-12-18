@@ -413,9 +413,9 @@ watch([activeId, event], (_, __, cleanup) => {
               <WorkspaceIcon name="photo" /> <span>全部照片</span><span class="workspace-count">{{ photos.length }}</span>
             </button>
           </li>
-          <li v-if="event.memberRole === 'ORGANIZER'">
+          <li>
             <button class="workspace-nav-link" type="button" @click="openAlbumTool('album-recommendation')">
-              <WorkspaceIcon name="tune" /> <span>推荐选片</span>
+              <WorkspaceIcon name="tune" /> <span>{{ event.memberRole === 'ORGANIZER' ? '推荐选片' : '入选理由' }}</span>
             </button>
           </li>
           <li>
@@ -545,8 +545,8 @@ watch([activeId, event], (_, __, cleanup) => {
       </template>
       <div v-show="!activePhoto" class="album-tools">
         <SelectionTarget :key="'target-' + event.id" :event="event" :editor="editorFor(event)" />
-        <PhotoRecommendation v-if="event.memberRole === 'ORGANIZER'" id="album-recommendation" tabindex="-1" :key="'recommendation-' + event.id"
-          :event="event" :token="token" :photos="photos" :visible="!activePhoto"
+        <PhotoRecommendation id="album-recommendation" tabindex="-1" :key="'recommendation-' + event.id + '-' + event.memberRole"
+          :event="event" :token="token" :photos="photos" :visible="!activePhoto && !photosLoading && !photosError"
           ref="recommendation" @generated="shareProgress?.onGenerated($event)" />
         <PhotoUploadForm id="album-upload-section" tabindex="-1" :key="event.id" :event-id="event.id" :token="token"
           :refresh-photos="refreshPhotos" @uploaded="handlePhotoUploaded" />

@@ -15,6 +15,8 @@ export interface Recommendation {
     minimumMemberUtility?: number
     totalMemberUtility?: number
   }
+  /** 读取时按当前版本、名单修订和用途资格检查，生成接口固定返回 false。 */
+  stale: boolean
 }
 
 export async function recommendPhotos(eventId: string, token: string, count: number, purpose: Purpose,
@@ -26,4 +28,10 @@ export async function recommendPhotos(eventId: string, token: string, count: num
     signal,
   })
   return response.json()
+}
+
+export async function readRecommendation(eventId: string, token: string, purpose: Purpose,
+  signal: AbortSignal): Promise<Recommendation> {
+  const query = new URLSearchParams({ purpose })
+  return (await albumRequest(`${eventPath(eventId)}/selections?${query}`, token, { signal })).json()
 }
