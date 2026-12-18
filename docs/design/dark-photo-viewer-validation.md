@@ -78,3 +78,98 @@ node --env-file=.env scripts/seed-dark-photo-viewer.mjs .cache/dark-viewer-74.js
 ![服务端 320 px 与离线 640 px、960 px 的合照及左侧胸牌局部对照](assets/thumbnail-quality-74.png)
 
 建议前端继续用 320 px 做封面缩略图和浏览列表；如果观片要让成员辨认边缘小人脸、胸牌等细节，建议前后端先讨论最长边 640 px 的受保护预览，在高 DPR 真机或需要放大时再对照 960 px 与文件大小。预览应按活动、照片、版本核验成员权限，沿用匿名 `401`、非成员 `403`、资源不匹配或删除 `404` 以及 `Cache-Control: no-store`。当前比较只用合成图，最终尺寸、真实照片的清晰度和接口范围待 #73、#32 联合走查后确定。
+
+<a id="dark-viewer-branch-check"></a>
+
+## 12 月 5 日深色观片复测
+
+Windows 上以 Chromium 模拟 375×667、DPR 2，通过真实 Vite 代理访问 Java 21/H2。使用本页的合成夹具，以下步骤与结果可用于复查 [#73](https://github.com/Jdeciderz23/frame-and-say/issues/73) 和 [#74](https://github.com/Jdeciderz23/frame-and-say/issues/74)。
+
+| 检查 | 步骤和结果 |
+| --- | --- |
+| 封面与切换 | 用 `participant` 登录联调环境。从「我的活动」进入合成活动，用 Enter 激活「开始选片」。观片页焦点落在照片标题。切换两张缩略图，高亮跟随。封面和详情的文档宽度均为 375 px。空活动显示提示。 |
+| 取消与独立保存 | 在合照 V2 点开「评价」，键盘选择「0 一般」。公开发布选同意后，分别用 Esc、入口关闭和「取消」退出。三次均无授权 PUT，焦点回入口，重开后仍待确认。分别提交公开拒绝和群内同意，再刷新，原 V2 保持 `0 / ALLOW / DENY`。 |
+| 换图、换版与返回 | 切到 V1，刷新后仍留在 V1；从详情返回封面再点「开始选片」也回到 V1。切到风景后保持未评价，两个用途待确认。浏览器返回能重新打开前一个版本。 |
+| 失败恢复 | 对 V2 预览注入一次 `503`，解除后点「重试缩略图」成功解码。在打开授权面板后更新出镜名单，旧修订提交返回 `409`，刷新后待确认且清除旧选择。合成对照活动对非成员不可访问。 |
+| 图片可辨识度 | 合照的 320×214 图片在观片区按 343 CSS 像素宽等比完整显示。可以核对两侧出镜位置，细节辨认仍受 320 px 限制。结合上面的 640/960 离线对照，把 640 px 受保护预览列为待实机验证的方案。 |
+
+这些结果来自桌面浏览器的手机模拟。实体手机、真实照片的辨认效果和加载时间待复测。
+
+与主线 `e665b4c` 合入后重新执行上述流程并更新截图。后端 167 项测试、前端 47 项测试及构建通过。
+
+[活动封面](assets/viewer-cover-375.png) · [深色观片](assets/viewer-photo-375.png) · [三档评价](assets/viewer-rating-375.png) · [公开确认](assets/viewer-consent-375.png)
+
+<a id="album-workspace-check"></a>
+
+## 三栏选片工作台复测
+
+桌面界面按预设图分为活动导航、大图与缩略图、评片与版本三栏。Vue 样式采用 Astryx 的语义颜色、间距、圆角和键盘焦点规范。小于 1080 CSS px 时沿用手机深色观片布局。预览仍通过现有的受保护缩略图接口，图片最长边为 320 px。[Astryx Tokens](https://astryx.atmeta.com/docs/tokens)
+
+| 检查 | 记录 |
+| --- | --- |
+| 桌面工作台 | Chromium 1586×992，使用 Vite 与 Java 21/H2。三栏、缩放与恢复适应、前后切图、键盘换页签、历史版本刷新、邀请弹窗和关闭回焦均通过。1080 px 宽时无整页横向溢出。 |
+| 手机观片 | Chromium 375×667、DPR 2，封面到深色观片、缩略图高亮、换图换版和空相册提示通过。刷新读回 `0 / ALLOW / DENY`，关闭、取消和 Esc 产生 0 次授权写入。预览 `503`、名单修订 `409` 的恢复已验证。 |
+| 推荐回归 | 选 2 张、缺 1 张、授权受限 2 张，最低成员效用 1、总效用 2。把本次目标改成 2 后重算，同一组合显示为完整。 |
+| 前端构建 | 在 `frontend` 执行 `pnpm run build` 及 `pnpm test`，类型检查、生产构建和 64 项测试通过。 |
+| 12 月 17 日复审回归 | Chromium 375×667（DPR 2）+ Spring Boot demo/H2：在系统浅色与深色主题下，手机观片页均保持深色背景（`#141a24` / 预览框 `#11161c` / 详情区 `#1b2431`），标题、评价、分享与缩略图 `503` 重试按钮对比度均 ≥ 8.9∶1，文档宽度 375 px 无横向溢出。双账号（A/B）撤回许可返回相册后通过只读 `GET /consent-progress` 使旧推荐失效（0 次自动 `POST /selections`）；延迟 1.3 s 保存授权期间返回相册时保守隐藏旧推荐并提示核对（0 次自动重发 `PUT`）。 |
+
+桌面截图中的海岸照片由 ImageGen 生成为本地演示数据。手机截图已更新至本次深色观片样式，使用此前的合成夹具。
+
+[桌面 1586×992](assets/workspace-desktop.png) · [手机 375×667](assets/workspace-mobile.png) · [手机公开确认](assets/workspace-mobile-consent.png)
+
+<a id="week6-viewer-contract"></a>
+
+## 观片页交互与接口回归验收
+
+观片页交互与错误恢复见 [PR #93](https://github.com/Jdeciderz23/frame-and-say/pull/93)。成员读取和跨角色联调见 [#96](https://github.com/Jdeciderz23/frame-and-say/pull/96) 与 [#102](https://github.com/Jdeciderz23/frame-and-say/issues/102)。
+
+### 观片页交互与接口对照表
+
+| 操作 | 调用接口 | 成功表现 | 失败与恢复 |
+| --- | --- | --- | --- |
+| 打开带参相册链接并登录回跳 | `GET /api/auth/session` → 跳转 `/oauth2/authorization/frame` → 回调 `/events?login=ok` 后由前端跳回原地址 | 登录前在 `sessionStorage` 保留 `/album?event=...&photo=...&version=...`；回调成功后自动回到原活动与原照片版本，并加载 `GET /api/events`、`GET /api/events/{eventId}/photos` 与 `GET /api/events/{eventId}/members`。 | 回调失败跳转 `/events?login=failed`，提示「登录未完成，请重新登录」并保留原返回地址；重试成功后仍回到原活动。会话失效收到 `401` 时清空浏览器会话、保留当前 URL 供重新登录。 |
+| 退出登录 | `POST /api/auth/logout`（带应用会话 Cookie 与 `X-CSRF-TOKEN`） | 返回 `204`，清空本地会话状态，退回未登录入口并保留原活动 URL。 | 退出失败时在页面提示「无法退出登录，请重试」，保留当前页面不丢状态。 |
+| 加载封面与深色观片大图 | `GET /api/events/{eventId}/photos/{photoId}/versions/{photoVersionId}/thumbnail` | 返回受保护的 320 px 缩略图二进制流（`Cache-Control: no-store`）。手机宽度（`< 760 CSS px`）在浅色与深色系统下均固定深色背景（`#141a24`）与深色预览框（`#11161c`），当前缩略图高亮跟随。 | 匿名 `401`、非成员 `403`、资源不存在 `404`。图片读取失败（如 `503`）时原地显示「照片预览加载失败。」与高对比度「重试缩略图」按钮（对比度 ≥ 8.91∶1），点击后重新拉取该版本缩略图。 |
+| 读取与提交个人评分（`+1 / 0 / -1`） | `GET /api/events/{eventId}/photos/{photoId}/preferences/me?photoVersionId=...`；保存：`PUT /api/events/{eventId}/photos/{photoId}/preferences/me`（体：`{ photoVersionId, value }`） | 首次保持未评价；选「0 一般」保存返回 `204`，刷新读回 `0`。慢请求返回时保留用户已移走的焦点（如移到「分享决定」）；主动按 `Esc` 收起面板后回焦「评价」入口。 | 照片已升版返回 `409` 时提示「照片版本已更新」并给出「刷新相册」入口；网络或读失败给出「重试读取评分」。 |
+| 读取与提交分用途分享决定（允许／拒绝／撤回） | `GET /api/events/{eventId}/photos/{photoId}/consents/me?photoVersionId=...&purpose=...`；保存：`PUT /api/events/{eventId}/photos/{photoId}/consents/me`（体：`{ photoVersionId, subjectRevision, purpose, decision }`） | 群内分享（`INTERNAL_SHARE`）与公开发布（`PUBLIC_POST`）独立读取与保存（`204`），刷新读回各自状态；未确认前点击取消、关闭或按 `Esc` 产生 `0` 次 `PUT` 写入并回焦入口。 | 名单修订或照片版本变化返回 `409` 时清空未保存勾选、提示刷新，点击「刷新照片和名单状态」拉取最新修订与 `PENDING` 状态后显式重选；非当前出镜本人返回 `403` 提示无权提交。 |
+| 核对或修改出镜名单／上传新版本 | 名单：`GET /PUT .../versions/{photoVersionId}/subjects`；版本：`GET /POST .../photos/{photoId}/versions` | 发起人变更名单或上传新版本后，通知相册更新版本快照并使既有推荐失效。 | 旧修订或旧基准版本返回 `409`，提示刷新照片与版本列表后重新核对。 |
+| 发起人生成推荐与失效核对 | 生成／重算：`POST /api/events/{eventId}/selections`（体：`{ count, purpose }`）；返回列表核对：`GET /api/events/{eventId}/consent-progress?purpose=...` | 展示目标张数、实际入选张数、完整／数量不足原因及效用指标。发起人本人撤回同用途许可、其他成员撤回许可后发起人返回列表、或授权提交尚未收到响应即离开观片页时，旧推荐均被隐藏并提示核对或重新计算；**绝不自动 `POST` 重算，也绝不自动重发 `PUT` 授权**。 | 目标张数非 `1–100` 整数时本地拦截；返回列表只读核对 `GET /consent-progress` 暂时失败时提示无法核对但不自动 `POST`；用户点击「重新计算」后按最新资格重新生成。 |
+
+### 12 月 17 日 375×667 全链路与三项复审回归实测
+
+使用 Windows 11、Chrome（无头 375×667、DPR 2）、真实 Java 21 / H2 后端与 `frontend/dist` 生产构建，复用 [#74](https://github.com/Jdeciderz23/frame-and-say/issues/74) 合成活动夹具与双账号回归夹具验证：
+
+| 检查项 | 实测结果 |
+| --- | --- |
+| 浅色与深色系统下的手机深色观片 | 系统 `light` 与 `dark` 两种配色下，375×667 观片页外层背景均为 `#141a24`、预览相框均为 `#11161c`、文字为 `#eef2f8`，文档宽度等于视口宽度 `375 px`（无横向溢出）。验收截图已更新为本次浅色系统下的深色观片实拍：[手机 375×667](assets/workspace-mobile.png) · [手机公开确认](assets/workspace-mobile-consent.png)。 |
+| 封面与观片页缩略图 503 重试对比度 | 浅色系统封面重试按钮 `#14396e` / `#dceafe` 对比度 **9.37∶1**；深色系统封面与双系统观片页重试按钮 `#d8eaff` / `#253d62` 对比度 **8.91∶1**；观片页失败提示 `#aebdce` / `#11161c` 对比度 **9.49∶1**，均高于 4.5∶1。解除 503 点击重试后图片正常解码。 |
+| 评分 0、慢评分焦点与 Esc 回焦 | 延迟 `PUT .../preferences/me` 500 ms 期间将焦点移至「分享决定」，保存完成后焦点仍停留在 `#consent-trigger`；打开评价面板按 `Esc` 收起后焦点准确回到 `#preference-trigger`。刷新读回 `0 / ALLOW / DENY`，取消／关闭／`Esc` 产生 `0` 次额外授权 `PUT`，名单更新 `409` 刷新后恢复为 `待确认`。 |
+| 双账号验收（其他成员 B 撤回许可） | 仅 B 出镜的合照由 B 允许群内分享，A 生成 `1/1 完整` 并打开入选照片；B 改为拒绝并保存后，A 点击「返回照片列表」。浏览器仅发出只读 `GET .../consent-progress?purpose=INTERNAL_SHARE`（**`0` 次自动 `POST /selections`**），页面立即隐藏旧的「选 1 张 · 完整」并提示失格重算；A 手动点击「重新计算」后变为 `0/1 数量不足`。 |
+| 发起人本人撤回（正常保存 + 延迟 1.3 s 离页） | 正常等待 `204` 返回后离开，旧推荐立即失效并重算为 `0/1`。将 `PUT .../consents/me` 的 `204` 响应送达浏览器延后 1.3 s，在「正在保存…」时点击「返回照片列表」：浏览器中止等待且仅发出 `1` 次 `PUT`（不重发授权），列表页保守隐藏旧推荐并提示核对授权状态；查询服务端确认 `DENY` 已落库。 |
+| 登录后返回原活动（对齐 #101） | 未登录访问 `/album?event=...&photo=...&version=...` 显示登录入口；首次回调失败跳 `/events?login=failed` 时提示错误并保留 `sessionStorage` 原地址；重试成功跳 `/events?login=ok` 后自动回到同一活动、照片和版本。点击退出登录携带 `X-CSRF-TOKEN` 调用 `POST /api/auth/logout`，退出后保留原相册 URL 便于直接重新登录。 |
+
+### 12 月 17 日补测：推荐、进度与保存响应先后到达
+
+使用 Chrome 模拟手机（375×667，DPR 2）、前端生产构建和本地 Spring Boot / H2。先让后端完成请求，再延迟向浏览器交付响应。用两个账号分别操作，核对页面、服务端读回值和请求次数。
+
+| 操作顺序 | 验收结果 |
+| --- | --- |
+| A 生成推荐，暂缓返回该次结果。A 打开照片，B 撤回群内授权，A 返回相册，再放行旧结果。 | 按原用途只读核对后提示失效。A 手动重算得到 0/1，分享进度为「需处理」。 |
+| 暂缓返回首次读取的未授权进度。B 改为允许，A 生成有效推荐，再放行旧进度。 | 丢弃早于本次生成的响应，重新读取同用途进度。推荐保持 1/1，照片显示「符合分享条件」。 |
+| 两张合格照片的评分为 +1 和 0。把入选照改为 −1，在评分保存响应到达前返回。 | 后端读回 −1，页面隐藏旧推荐并提示核对评分。手动重算选中另一张。正常等到保存成功再返回也会使原推荐失效。 |
+| 在分享进度勾选照片，另一账号撤回其中一张的授权，再手动重算。 | 重算为 0 张时没有可选项。若还有合格照片，只保留仍合格且版本和名单修订未变的勾选。 |
+
+这几条路径均未自动重发评分或授权，也未自动生成推荐。切换分享用途时，授权变更只影响对应用途，评分变更影响两种用途。
+
+### 发起人生成与普通成员只读验收（#96、#102）
+
+使用同一活动的两个独立账号，按以下路径核对。
+
+1. **发起人生成与重算路径（本 PR #93 负责维护）**：
+   - 入口：以活动 `ORGANIZER` 身份打开 `/album?event={eventId}`，在「推荐选片」卡片选择分享用途与本次目标张数，调用 `POST /api/events/{eventId}/selections` 生成或重算。
+   - 失效与恢复边界：从推荐卡片进入观片页修改评分、分享决定、名单或版本，或其他成员在另一会话撤回许可后返回列表，仅通过本地状态或只读 `GET /api/events/{eventId}/consent-progress?purpose=...` 隐藏旧结果并提示重算，不自动发起 `POST /selections`。
+2. **普通成员只读路径（由 #96 / #102 承接）**：
+   - 普通成员在「入选理由」查看最近一次推荐。打开相册、切换用途、从观片页返回、上传后刷新照片列表或点「刷新推荐」时，页面按当前用途调用 `GET /api/events/{eventId}/selections`。已取消的旧请求不再更新界面。成员端没有生成表单。
+   - 尚未生成时显示空态。遇到临时故障，可按原用途重新读取。返回 `stale: true` 时，旧结果显示为「历史记录」。
+
+**12 月 18 日复测**　在 Chrome 375×667、Spring Boot 和 H2 上验证成员直接上传、空相册首张上传、切换用途和活动、撤回后返回、延迟送达以及模拟 503、504 后恢复。没有观察到成员端提交推荐或自动重传照片。发起人重新生成与原有观片回归通过。[成员端测试](../../frontend/src/components/useMemberRecommendation.test.ts) · [服务端生成与查回](../../backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java)

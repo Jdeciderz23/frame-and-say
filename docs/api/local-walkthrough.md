@@ -22,7 +22,7 @@ rm "$SMOKE_STATE"
 
 本机 H2 重启后会清空。用 H2 联调只运行 `create`，完成后可直接删除临时状态文件。联调使用合成数据，建议为联调指定 `APP_PHOTO_DIR` 专用目录。
 
-前端读取缩略图时，用 `fetch` 带上活动成员令牌，再用返回的 Blob 创建对象 URL，离开页面时回收。联调接口保留未评分的 `null`，区别于中性偏好 `0`。改动授权时先读取当前 `subjectRevision`，收到 `409` 后刷新界面并让用户重新确认。联调令牌只用于本机。正式登录和推荐调用仍由对应成员开发。
+前端读取缩略图时，用 `fetch` 带上活动成员凭据，再用返回的 Blob 创建对象 URL，离开页面时回收。联调接口保留未评分的 `null`，区别于中性偏好 `0`。改动授权时先读取当前 `subjectRevision`，收到 `409` 后刷新界面并让用户重新确认。
 
 从首页选择「打开联调相册」，进入 `/album`。先连接当前活动成员的本机令牌，再选择脚本创建的活动。令牌保存在当前标签页的会话存储，选择「断开联调身份」可清除。照片详情地址包含活动、照片和当前所选版本的标识。用没有加入活动的令牌打开该地址时，页面提示无法访问。
 
@@ -85,7 +85,21 @@ rm "$SMOKE_STATE"
 
 `app.bootstrap.enabled` 在基础配置中默认关闭，仅 demo、local、test 配置启用。关闭时，配置了两个演示令牌也不能认证；在其他环境或混合生产环境中强制启用会阻止启动。使用额外的本机 profile 时，需要显式选择允许的环境，不能将演示身份开关带入正式部署。
 
-正式登录与邀请的迁移步骤见[身份与邀请方案（待评审）](identity-invitations.md)。当前 `addEventMember` 只添加已配置的合成成员，不代表已经实现邀请。
+`addEventMember` 只添加已配置的联调成员。验证邀请流程时，由发起人创建邀请，另一个账号登录并领取。[身份与邀请方案](identity-invitations.md) · [登录与会话验收](../design/oidc-login-validation.md)
+
+## 从入组到导出的双账号验收
+
+使用两个独立会话。A 是发起人，B 是受邀成员。活动中只上传[一张合成照片](../../scripts/fixtures/dark-photo-viewer/group-v2.png)。下表用 `E` 表示 `/api/events/{eventId}`，用 `P` 表示 `E/photos/{photoId}`。登录会话的写请求携带 `X-CSRF-TOKEN`。字段定义见 [OpenAPI](openapi.yaml)，数据关系见 [ER 图](../03-architecture.md#数据实体与授权接口)。
+
+| 操作 | 请求与预期结果 | 验证依据 |
+|---|---|---|
+| 1. A 创建活动并发出邀请 | `POST /api/events` 设置默认目标为 3 张，再调用 `POST E/invitations`，两次均返回 `201`。将邀请交给 B。 | [活动与邀请测试](../../backend/src/test/java/com/groupphoto/consensus/EventMembershipIntegrationTest.java) |
+| 2. B 领取邀请 | 领取前 `GET E/members` 返回 `403`。用邀请令牌调用 `POST /api/invitations/accept` 后，B 可以读取成员名单。 | [邀请验收](../design/invitation-validation.md) |
+| 3. A 确认出镜者 | `POST E/photos` 上传照片，再用 `PUT P/versions/{photoVersionId}/subjects` 确认只有 B 出镜。记下版本 ID 与返回的名单修订号。 | [照片和名单测试](../../backend/src/test/java/com/groupphoto/consensus/photo/PhotoWorkflowIntegrationTest.java) |
+| 4. B 评分并分别授权 | `PUT P/preferences/me` 保存 0 分。两次调用 `PUT P/consents/me`，群内分享选 `ALLOW`，公开发布选 `DENY`。三次均返回 `204`，刷新后能分别读回。 | [用途与名单修订](../design/consent-validation.md) |
+| 5. A 生成，B 查看 | B 在首次生成前请求 `GET E/selections?purpose=INTERNAL_SHARE`，返回 `404`。A 向 `POST E/selections` 提交 `{"count":1,"purpose":"INTERNAL_SHARE"}` 后，B 再读返回 `200`，本次目标为 1，入选版本与 A 一致。 | [生成与只读测试](../../backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java) |
+| 6. A 确认清单，B 撤回 | A 用 `POST E/confirmed-selections` 确认群内清单，保存响应中的 `selectionId`。B 将群内决定改成 `DENY`。重算前双方再读原用途的推荐，均应看到 `stale=true`。 | [推荐响应示例](recommendation-dto.md#recommendation-contract-examples) |
+| 7. A 重算并尝试下载旧清单 | 按原目标重算，入选数为 0。用原 `selectionId` 请求 `GET E/confirmed-selections/{selectionId}/export`，返回 `409`，无 ZIP 附件。 | [整单复核测试](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) |
 
 ## 导出经过复核的照片
 

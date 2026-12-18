@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { AlbumRequestError, albumError, type AlbumPhoto } from '../api/album'
 import { purposes, readConsent, saveConsent, type ConsentStatus, type Decision, type MyConsent, type Purpose } from '../api/consent'
 
 const props = defineProps<{ eventId: string; photo: AlbumPhoto; token: string }>()
-const emit = defineEmits<{ refresh: [] }>()
+const emit = defineEmits<{
+  refresh: []
+  saved: [purpose: Purpose]
+  uncertain: [purpose: Purpose]
+}>()
 const open = ref(false)
 const trigger = ref<HTMLButtonElement>()
 const purposeSelect = ref<HTMLSelectElement>()
@@ -20,9 +24,16 @@ const saved = ref(false)
 const error = ref('')
 const selected = ref<Decision | null>(null)
 const labels: Record<ConsentStatus, string> = { PENDING: '待确认', ALLOW: '已同意', DENY: '已拒绝' }
+const audiences: Record<Purpose, string> = {
+  INTERNAL_SHARE: '照片可分享给本活动成员。',
+  PUBLIC_POST: '照片可能在公开渠道被任何人看到。',
+}
 
 const saveController = new AbortController()
-onUnmounted(() => saveController.abort())
+onBeforeUnmount(() => {
+  if (saving.value && consent.value) emit('uncertain', consent.value.purpose)
+  saveController.abort()
+})
 
 function closePanel() {
   if (saving.value) return
@@ -92,8 +103,13 @@ async function submit(event: SubmitEvent) {
     consent.value = { ...current, decision }
     selected.value = null
     saved.value = true
+    emit('saved', current.purpose)
   } catch (cause) {
-    if (!saveController.signal.aborted) handleError(cause, 'save')
+    if (!saveController.signal.aborted) {
+      handleError(cause, 'save')
+      const uncertain = !(cause instanceof AlbumRequestError) || cause.status >= 500 || cause.status === 409
+      if (uncertain) emit('uncertain', current.purpose)
+    }
   } finally {
     saving.value = false
     await nextTick()
@@ -106,16 +122,18 @@ async function submit(event: SubmitEvent) {
 </script>
 
 <template>
-  <section class="consent" aria-labelledby="consent-trigger" @keydown.esc="closePanel">
+  <section class="consent" :class="{ 'action-panel-open': open }" aria-labelledby="consent-trigger" @keydown.esc="open && closePanel()">
     <button id="consent-trigger" ref="trigger" class="button secondary" type="button" :aria-expanded="open"
       aria-controls="consent-panel" :disabled="saving" @click="open ? closePanel() : open = true">
       {{ open ? '关闭分享决定' : '分享决定' }}
     </button>
     <div v-show="open" id="consent-panel" class="consent-panel">
+      <slot v-if="open" name="preview" />
       <label for="consent-purpose">分享用途</label>
       <select id="consent-purpose" ref="purposeSelect" v-model="purpose" :disabled="saving || Boolean(conflict)">
         <option v-for="option in purposes" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
+      <p class="muted">{{ audiences[purpose] }}</p>
       <p v-if="loading" role="status">正在读取授权…</p>
       <p v-if="error" class="error-message" role="alert">{{ error }}</p>
       <button v-if="conflict" ref="refreshButton" class="button primary" type="button" @click="refreshAfterConflict">刷新照片和名单状态</button>
@@ -143,11 +161,13 @@ async function submit(event: SubmitEvent) {
 </template>
 
 <style scoped>
-.consent { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
-.consent-panel { display: grid; gap: 8px; }
-.consent > button, .consent-panel > button { justify-self: start; }
+.consent { display: grid; gap: 8px; align-content: start; }
+.consent-panel { display: grid; gap: var(--spacing-2); padding: var(--spacing-3); border-radius: var(--radius-element); background: var(--color-background-muted); }
+.consent-panel select { width: 100%; }
+.consent-panel > button { justify-self: start; }
 .consent form { display: grid; gap: 10px; justify-items: start; }
 .consent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.consent-actions .button.secondary { background: var(--color-background-card); border-color: var(--color-border-control); }
 .consent fieldset { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0; margin: 0; border: 0; }
 .consent fieldset label { display: inline-flex; gap: 5px; align-items: center; min-height: 44px; }
 .consent input { accent-color: var(--accent); }

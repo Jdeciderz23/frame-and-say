@@ -92,5 +92,6 @@ onBeforeUnmount(() => requests.abort())
 ul { padding: 0; margin: 0; list-style: none; }
 li { justify-content: space-between; }
 .invite-info { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.invitations input { width: 100%; }
 button { min-height: 44px; padding: 8px 12px; }
 </style>

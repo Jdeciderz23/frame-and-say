@@ -17,7 +17,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('OIDC login return', () => {
-  it.each(['/invite#synthetic-invite', '/album?event=event-id&photo=photo-id'])(
+  it.each([
+    '/invite#synthetic-invite',
+    '/album?event=event-id&photo=photo-id',
+    '/album?event=event-id&photo=photo-id&version=version-id',
+  ])(
     'preserves %s across a failed attempt and consumes it after success',
     original => {
       startBrowserLogin(original)

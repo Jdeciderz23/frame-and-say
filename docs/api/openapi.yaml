@@ -3,7 +3,7 @@ info:
   title: 照有商量 · Frame & Say
   version: team-baseline
   description: >-
-    已实现的接口用于团队联调。标记为 planned 的选片接口用于设计评审。
+    已实现的接口用于团队联调。
     启用 OIDC 时浏览器使用服务端会话。Bearer 联调用身份仅在允许的开发环境可用。
 servers:
   - url: http://127.0.0.1:8080
@@ -1037,13 +1037,49 @@ paths:
   /api/events/{eventId}/selections:
     parameters:
       - $ref: '#/components/parameters/EventId'
+    get:
+      operationId: readSelectionSummary
+      summary: 活动成员只读查看发起人已生成的推荐理由
+      description: >-
+        活动成员按用途读取发起人最近一次生成的推荐，包括入选版本、完整度、
+        汇总原因和效用指标。只有发起人能生成或重算。尚未生成时返回 404。
+        候选版本、名单修订或该用途的资格结论发生变化时，保留原结果并标记 stale。
+      x-implementation-status: implemented
+      x-task-id: W3-18
+      parameters:
+        - name: purpose
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Purpose'
+          description: 查看哪个用途的推荐，缺省为 INTERNAL_SHARE
+      responses:
+        '200':
+          description: 发起人已生成、按活动与用途查回的推荐汇总
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Selection'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 发起人尚未为该用途生成推荐，没有可查看的结果
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
     post:
       operationId: selectPhotos
-      summary: 申请选片并返回结构化解释
+      summary: 发起人申请选片并返回结构化解释
       description: >-
-        草案。应用从服务端读取偏好和当前授权，先排除不合格候选，再运行算法。
-        返回汇总原因和效用，不暴露个人授权决定。
-      x-implementation-status: planned
+        应用从服务端读取活动成员、当前版本、偏好和当前用途中有效的授权，
+        先排除不合格候选，再运行算法并返回汇总原因和效用。每次生成按 (活动, 用途)
+        覆盖保存最近一次结果供活动成员只读查回，不修改活动已保存的目标张数，也不改动已确认清单。
+      x-implementation-status: implemented
       x-task-id: W2-04
       requestBody:
         required: true
@@ -1071,8 +1107,6 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /api/admin/accounts/{userId}/suspension:
     parameters:
       - name: userId
@@ -1375,7 +1409,7 @@ components:
           type: boolean
     Selection:
       type: object
-      required: [purpose, selectedPhotoVersionIds, requestedCount, complete, reasons, metrics]
+      required: [purpose, selectedPhotoVersionIds, requestedCount, complete, reasons, metrics, stale]
       properties:
         purpose:
           $ref: '#/components/schemas/Purpose'
@@ -1402,6 +1436,7 @@ components:
                 minimum: 0
         metrics:
           type: object
+          required: [eligiblePhotoCount]
           properties:
             eligiblePhotoCount:
               type: integer
@@ -1410,6 +1445,9 @@ components:
               type: number
             totalMemberUtility:
               type: number
+        stale:
+          type: boolean
+          description: 生成时为 false。读取时比较候选版本、名单修订和用途资格。仅评分变化不改变此标记。
     AccountSuspension:
       type: object
       required: [targetUserId, actorUserId, action, result, occurredAt]
