@@ -279,14 +279,8 @@ Content-Type: application/json
 
 成员在已选用途（如 `PUBLIC_POST` 或 `INTERNAL_SHARE`）下 `GET /api/events/{E}/selections?purpose=...` 遇到 `503` 或网络错误时，前端保留当前所选用途并展示错误提示与「重新读取」按钮；点击后仅按原用途重发 `GET`，不发 `POST`，不重置用途。
 
-### 7. V11 推荐表结构与并发写入说明（配合 #103）
+## 推荐快照与并发读写
 
-迁移文件 [V11__recommendation_results.sql](../../backend/src/main/resources/db/migration/V11__recommendation_results.sql) 新增三张表，满足第三范式并与 `#98` 的 `V10__oidc_accounts.sql` 无命名冲突：
-
-| 表名 | 主键 | 外键与级联 | 作用 |
-| --- | --- | --- | --- |
-| `recommendation_results` | `(event_id, purpose)` | `event_id → events(id)` | 按活动与用途保存最近一次生成快照（含 `requested_count`、`complete`、指标与 `eligibility_fingerprint`） |
-| `recommendation_selected_versions` | `(event_id, purpose, sort_order)` | `(event_id, purpose) → recommendation_results` (`ON DELETE CASCADE`) | 按顺序保存入选版本 ID（应用层按版本归属核对） |
-| `recommendation_reasons` | `(event_id, purpose, reason_code)` | `(event_id, purpose) → recommendation_results` (`ON DELETE CASCADE`) | 按原因码保存公开汇总数量 |
+[数据库约束](../03-architecture.md#键与应用约束)列出结果、入选版本和原因汇总三张表的主外键与级联规则。每次生成只替换同一活动、同一用途下的推荐快照。活动默认目标和已确认清单分别保存。[三范式与推荐快照](../03-architecture.md#三范式核对与推荐快照) · [V11 迁移](../../backend/src/main/resources/db/migration/V11__recommendation_results.sql)
 
 `RecommendationService.select` 在 `READ_COMMITTED` 事务内锁定活动行，同一活动的并发生成依次完成。读取评分时限定本次已经取得的成员 ID，期间新加入的成员从下次生成开始参与计算。结果与指纹使用同一次资格查询。`RecommendationService.read` 通过只读 `REPEATABLE_READ` 事务读取生成结果和两张明细表，按生成时的版本顺序与业务原因顺序返回。

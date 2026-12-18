@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 826" width="900" height="826"
+     role="img" aria-labelledby="title description" lang="zh-CN">
+  <title id="title">照有商量 · 系统架构</title>
+  <desc id="description">浏览器通过 Vite 或 Nginx 访问一个 Spring Boot 应用。可选的 OIDC 登录由浏览器跳转，后端处理回调。活动、照片、出镜名单、评分、授权、推荐和交付共用同一后端。MySQL 存业务数据，私有目录存原图和缩略图。</desc>
+  <style>
+    text { font-family: Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #20324b; font-size: 18px }
+    .title { font-size: 23px; font-weight: 700 }
+    .heading { font-size: 21px; font-weight: 600 }
+    .detail { font-size: 17px; fill: #41556e }
+    .label { font-size: 16px; fill: #405a78; font-weight: 500 }
+    .tech { font-size: 18px; fill: #184f99; font-weight: 600 }
+    .external { fill: #784511 }
+    .icon { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+    .card { fill: white; stroke: #c4d6ee; stroke-width: 1.2 }
+    .storage { fill: #ebf8f5; stroke: #92cabe; stroke-width: 1.5 }
+  </style>
+  <rect width="900" height="826" fill="#f7f9fc"/>
+
+  <!-- 浏览器和同源代理 -->
+  <g transform="translate(18 18)">
+    <rect width="584" height="106" rx="14" fill="#fff" stroke="#95b9eb" stroke-width="1.5"/>
+    <g transform="translate(22 15)" class="icon" stroke="#195fc6"><rect x="2" y="3" width="24" height="22" rx="3"/><path d="M2 10h24M6 6.5h.1M10 6.5h.1M14 6.5h.1"/></g>
+    <text class="title" x="64" y="38">浏览器</text>
+    <text class="tech" x="560" y="37" text-anchor="end">Vue 3 · TypeScript</text>
+    <path d="M22 55H562 M144 71v18 M280 71v18 M425 71v18" stroke="#ccdbed" stroke-width="1.5"/>
+    <g text-anchor="middle">
+      <text x="77" y="86">活动与邀请</text>
+      <text x="212" y="86">相册观片</text>
+      <text x="352" y="86">评分与授权</text>
+      <text x="502" y="86">推荐与清单</text>
+    </g>
+  </g>
+  <path fill="#48688e" d="M309 125h2v21h5l-6 10-6-10h5Z"/>
+  <g transform="translate(18 158)">
+    <rect width="584" height="62" rx="12" fill="#e8f1ff" stroke="#a3c0ea" stroke-width="1.5"/>
+    <g transform="translate(22 17)" class="icon" stroke="#195fc6"><path d="M3 8h21l-5-5M25 20H4l5 5M19 13l5-5M9 15l-5 5"/></g>
+    <text class="heading" x="64" y="38">同源入口</text>
+    <text x="560" y="37" text-anchor="end">本机开发用 Vite　·　容器部署用 Nginx</text>
+  </g>
+  <path fill="#48688e" d="M309 221h2v39h5l-6 10-6-10h5Z"/>
+  <text class="label" x="327" y="251">业务请求与登录回调</text>
+
+  <!-- 登录跳转和后端与身份提供方的通信 -->
+  <g transform="translate(694 18)" text-anchor="middle">
+    <rect width="188" height="202" rx="14" fill="#fff6e7" stroke="#ddb16d" stroke-width="1.5"/>
+    <circle cx="94" cy="57" r="29" fill="#ffe7be"/>
+    <g transform="translate(77 40) scale(1.2)" class="icon" stroke="#915211"><circle cx="9" cy="10" r="7"/><path d="m14 15 10 10 2-2v-4h-4v-4h-4l-2.6-2.6M7 8h.1"/></g>
+    <text class="title external" x="94" y="124">身份提供方</text>
+    <text class="external" x="94" y="160">OIDC · 可选</text>
+  </g>
+  <path d="M603 82H687 M788 272V229" fill="none" stroke="#a36117" stroke-width="2" stroke-dasharray="6 4"/>
+  <path d="M692 82l-10-6v12Z M788 222l-6 10h12Z" fill="#a36117"/>
+  <text class="label external" x="648" y="67" text-anchor="middle">跳转登录</text>
+  <text class="label external" x="771" y="251" text-anchor="end">换取令牌、获取公钥</text>
+
+  <!-- 单个后端，按业务能力分组 -->
+  <rect x="18" y="272" width="864" height="398" rx="16" fill="#eaf1fb" stroke="#abc2e1" stroke-width="1.5"/>
+  <path d="M18 330v-42q0-16 16-16h832q16 0 16 16v42Z" fill="#183c6c"/>
+  <g transform="translate(40 287)" class="icon" stroke="#ffffff"><rect x="2" y="3" width="24" height="9" rx="2.5"/><rect x="2" y="16" width="24" height="9" rx="2.5"/><path d="M7 7.5h.1M7 20.5h.1M17 7.5h4M17 20.5h4"/></g>
+  <text x="82" y="309" class="title" style="fill:white">应用后端</text>
+  <text x="860" y="308" text-anchor="end" style="fill:white">Spring Boot 3.5 · Java 21</text>
+  <text class="tech" x="450" y="364" text-anchor="middle">会话管理　·　账号状态检查　·　活动权限校验</text>
+  <g transform="translate(34 382)">
+    <rect class="card" width="268" height="128" rx="11"/>
+    <g transform="translate(18 17)" class="icon" stroke="#195fc6"><circle cx="10.5" cy="9" r="4.5"/><path d="M2.5 24v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2M19 5a4.5 4.5 0 0 1 0 8.5M21 17a6 6 0 0 1 4.5 5.5V24"/></g>
+    <text class="heading" x="58" y="38">活动与成员</text>
+    <text class="detail" x="18" y="76">创建活动，管理邀请</text>
+    <text class="detail" x="18" y="104">按成员角色分配权限</text>
+  </g>
+  <g transform="translate(316 382)">
+    <rect class="card" width="268" height="128" rx="11"/>
+    <g transform="translate(18 17)" class="icon" stroke="#195fc6"><rect x="6.5" y="2.5" width="19" height="19" rx="3"/><path d="M2.5 8v14.5a3 3 0 0 0 3 3H20M7 18l4-4 2.5 2.5 6-6 6 6"/><circle cx="12" cy="8" r="1.6"/></g>
+    <text class="heading" x="58" y="38">照片与版本</text>
+    <text class="detail" x="18" y="76">上传、换版与生成缩略图</text>
+    <text class="detail" x="18" y="104">受理删除申请</text>
+  </g>
+  <g transform="translate(598 382)">
+    <rect class="card" width="268" height="128" rx="11"/>
+    <g transform="translate(18 17)" class="icon" stroke="#195fc6"><rect x="4" y="5" width="20" height="21" rx="3"/><rect x="9" y="2" width="10" height="6" rx="2" fill="#fff"/><path d="m8 14 1.5 1.5 3-3M16 14h4M8 20h.2M12 20h8"/></g>
+    <text class="heading" x="58" y="38">出镜名单</text>
+    <text class="detail" x="18" y="76">成员报告错漏</text>
+    <text class="detail" x="18" y="104">发起人核实并确认名单</text>
+  </g>
+  <g transform="translate(34 524)">
+    <rect class="card" width="268" height="128" rx="11"/>
+    <g transform="translate(18 17)" class="icon" stroke="#195fc6"><path d="M14 2C10 5 7 5.5 4 6v7c0 6 5 10 10 13 5-3 10-7 10-13V6c-3-.5-6-1-10-4Z"/><path d="m9.5 13.5 3 3 6-6"/></g>
+    <text class="heading" x="58" y="38">评分与授权</text>
+    <text class="detail" x="18" y="76">按版本保存个人评分</text>
+    <text class="detail" x="18" y="104">群内分享与公开发布分开授权</text>
+  </g>
+  <g transform="translate(316 524)">
+    <rect class="card" width="268" height="128" rx="11"/>
+    <g transform="translate(18 17)" class="icon" stroke="#195fc6"><path d="M10 5c1.5 7 2.5 9 8 10-5.5 1.5-6.5 3-8 10-1.5-7-2.5-8.5-8-10 5.5-1 6.5-3 8-10ZM21 2c.7 4 1.5 5.2 5 6-3.5.8-4.3 2-5 6-.7-4-1.5-5.2-5-6 3.5-.8 4.3-2 5-6ZM22 19v6M19 22h6"/></g>
+    <text class="heading" x="58" y="38">推荐选片</text>
+    <text class="detail" x="18" y="76">先核对授权，再按偏好选片</text>
+    <text class="detail" x="18" y="104">成员可查看推荐理由</text>
+  </g>
+  <g transform="translate(598 524)">
+    <rect class="card" width="268" height="128" rx="11"/>
+    <g transform="translate(18 17)" class="icon" stroke="#195fc6"><path d="M14 3v14M8 11l6 6 6-6M3 17v5a3 3 0 0 0 3 3h16a3 3 0 0 0 3-3v-5"/></g>
+    <text class="heading" x="58" y="38">清单与导出</text>
+    <text class="detail" x="18" y="76">发起人确认清单</text>
+    <text class="detail" x="18" y="104">打包前、发送前各复核一次</text>
+  </g>
+
+  <!-- 存储访问只由后端发起 -->
+  <path d="M228 671h2v38h5l-6 10-6-10h5Z M670 671h2v38h5l-6 10-6-10h5Z" fill="#33796e"/>
+  <text class="label" x="245" y="701">JDBC 事务</text>
+  <text class="label" x="687" y="701">受控读写</text>
+  <g transform="translate(18 721)">
+    <rect class="storage" width="422" height="87" rx="13"/>
+    <g transform="translate(21 24) scale(1.35)" class="icon" stroke="#107161"><ellipse cx="14" cy="6.5" rx="10.5" ry="4.5"/><path d="M3.5 6.5v15c0 6 21 6 21 0v-15M3.5 14c0 6 21 6 21 0"/></g>
+    <text class="heading" x="80" y="35">MySQL 8.4</text>
+    <text class="detail" x="80" y="65">活动、版本、评分、授权、推荐与清单</text>
+  </g>
+  <g transform="translate(460 721)">
+    <rect class="storage" width="422" height="87" rx="13"/>
+    <g transform="translate(21 24) scale(1.35)" class="icon" stroke="#107161"><path d="M3 22V6a2 2 0 0 1 2-2h6l3 3h9a2 2 0 0 1 2 2v3H8a2 2 0 0 0-2 1.5L3.5 22a1.5 1.5 0 0 0 1.5 2h17a2 2 0 0 0 2-1.5L26 14a1.5 1.5 0 0 0-1.5-2"/></g>
+    <text class="heading" x="80" y="35">私有图片目录</text>
+    <text class="detail" x="80" y="65">原图与缩略图，仅由后端访问</text>
+  </g>
+</svg>
