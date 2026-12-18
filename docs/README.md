@@ -28,5 +28,5 @@
 | 资料 | 用途 |
 |---|---|
 | [后端基础验证](api/backend-baseline.md) · [图片上传与持久化验证](api/photo-storage-validation.md) | 复现健康检查、数据库连接和图片存储测试 |
-| [核心用例与实测](13-traceability.md#核心用例的分析模型与实测) · [撤回与交付验收](design/consent-delivery-validation.md) | 核对评分、授权、推荐和导出，验证撤回后旧清单失效 |
+| [核心用例与实测](13-traceability.md#核心用例的分析模型与实测) · [双账号联调](api/local-walkthrough.md#从入组到导出的双账号验收) | 对照模型和测试，从邀请入组复现到撤回授权后旧清单失效 |
 | [技术风险](07-risk-register.md) · [工程验证记录](verification-log.md) | 查阅待验证的风险和已有测试结果 |

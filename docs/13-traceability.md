@@ -37,7 +37,7 @@
 
 ## 核心用例的分析模型与实测
 
-在合照 V2 上分别验证评分和两种用途的授权，再用四个候选版本核对推荐结果。导出时对同一份已确认清单检查打包前和发送前的两次复核。
+[双账号验收](api/local-walkthrough.md#从入组到导出的双账号验收)使用一张合照核对评分、分用途授权、成员只读和整单失效。[四候选样例](api/recommendation-dto.md#四候选联调)单独验证资格过滤、排序与数量缺口。
 
 | 需求与用例 | 图中要核对的关系或操作 | 任务与验证记录 |
 |---|---|---|
@@ -62,7 +62,7 @@
 - 沿照片核对出镜者。照片由活动收录，可追溯原上传者，早期照片允许缺少此记录。每张照片至少有一个版本。成员针对出镜名单修订提出名单纠错建议，发起人核实后更新正式名单。首次确认空名单也会产生新修订。每个出镜条目可分别记录群内和公开两个用途的分享决定。
 - 从推荐走到交付。用途资格汇总当前修订的决定，推荐组合据此筛选，再参考个人评分选片。发起人另行确认最终清单，固定交付版本、修订和用途。原上传者可提出照片删除申请。发起人批准后，该照片退出后续交付，包含它的旧清单整单失效。[名单与用途资格规则](../backend/src/main/java/com/groupphoto/consensus/authorization/Publications.java) · [撤回与整单交付验收](design/consent-delivery-validation.md)
 
-**复核记录（2026-11-29）。** 评分、授权和推荐共 26 项测试通过。其中 `purposesAreIndependentAndRevocationChangesEligibility` 和 `rosterChangeRequiresRefreshAndNewExplicitDecisions` 通过授权服务复核用途隔离和名单修订。另在 #79 的提交 `140e413` 复跑四候选契约测试，输入已含资格。待确认的 V3 和高分被拒的 V4 均被排除，两次调用均按 V1、V2 返回。推荐 HTTP 入口在契约中标为 `planned`。分享决定的关闭、拒绝越权提交和过期恢复见[两身份验收](design/consent-validation.md)。[推荐契约](api/recommendation-dto.md) · [四候选场景 PR #79](https://github.com/Jdeciderz23/frame-and-say/pull/79)
+**复核记录（2026-11-29）。** 评分、授权和推荐共 26 项测试通过。其中 `purposesAreIndependentAndRevocationChangesEligibility` 和 `rosterChangeRequiresRefreshAndNewExplicitDecisions` 通过授权服务复核用途隔离和名单修订。另在 #79 的提交 `140e413` 复跑四候选契约测试，输入已含资格。待确认的 V3 和高分被拒的 V4 均被排除，两次调用均按 V1、V2 返回。当时推荐 HTTP 入口仍处于规划阶段，当前请求与响应见[推荐契约样例](api/recommendation-dto.md#recommendation-contract-examples)。分享决定的关闭、拒绝越权提交和过期恢复见[两身份验收](design/consent-validation.md)。[推荐契约](api/recommendation-dto.md) · [四候选场景 PR #79](https://github.com/Jdeciderz23/frame-and-say/pull/79)
 
 **复测记录（2026-12-05）。** US-05 和 US-06 在新版观片复现评分、分用途授权、取消和过期恢复。US-08 由推荐接口读取实际活动数据，US-18 至 US-20 通过同一四候选活动核对解释、缺口和重算。[新版观片复测](design/dark-photo-viewer-validation.md#dark-viewer-branch-check) · [推荐接口联调](api/recommendation-dto.md#recommendation-http-check)
 

@@ -314,6 +314,4 @@ V4 的创建请求以操作者和请求键去重，并存原始输入以便重�
 | 授权模块维护 photo_consents | `getMyPublicationConsent` 读取本人状态，`setMyPublicationConsent` 限当次名单中的本人；同一版本、用途和修订分别判定 |
 | 推荐模块消费结论 | 发起人用 `selectPhotos` 生成推荐，活动成员用 `readSelectionSummary` 读取最近一次推荐。解释只含汇总原因和效用，个人授权决定仅本人可见。 |
 
-接口变更在 [#7](https://github.com/Jdeciderz23/frame-and-say/issues/7) 跟踪。可用两场活动、两名成员、两个用途和一次名单变更走查 US-04、06、07、09，再记录审阅人、问题、结论和对应 PR。
-
-**接口走查样例（合成数据）**　以本活动成员 B 的令牌调用 `PUT /api/events/{E}/photos/{P}/consents/me`，其中 E、P 换成已创建的活动和照片 ID，V 换成实际版本 UUID。请求体为 `{"photoVersionId":"V","subjectRevision":2,"purpose":"INTERNAL_SHARE","decision":"ALLOW"}`。B 在修订 2 的名单中时预期返回 204。发起人随后修改名单，B 用修订 2 再次提交应返回 409。读取 `GET /api/events/{E}/photos/{P}/consents/me?photoVersionId=V&purpose=PUBLIC_POST` 只能取得当前用户在公开用途下的状态。逐步操作见[本机 API 联调](api/local-walkthrough.md)。
+写入分享决定时，成员须提交所见的照片版本和名单修订号。若发起人已更正名单，旧修订会返回 `409`，成员需要核对新名单并重新决定。[授权请求与错误恢复](api/authorization-boundaries.md#登录失败与名单过期后的恢复) · [从入组到导出的双账号验收](api/local-walkthrough.md#从入组到导出的双账号验收)
