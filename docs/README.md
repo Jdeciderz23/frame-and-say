@@ -17,6 +17,7 @@
 | 资料 | 用途 |
 |---|---|
 | [系统架构](03-architecture.md#系统架构) · [模块调用](03-architecture.md#模块和调用方向) · [ADR 001](adr/001-modular-monolith.md) | 了解照片从上传到导出的处理流程，以及后端采用模块化单体的理由 |
+| [推荐、确认与导出详细设计](design/detailed-design.md) · [部署图](https://github.com/Jdeciderz23/frame-and-say/blob/165baadccde2a25348b4c520b2c9c260b02344a1/models/previews/deployment.png) | 沿 UC-15、UC-21、UC-22 核对资格、快照、整单复核与部署路径 |
 | [数据库 ER 图](03-architecture.md#数据实体与授权接口) · [数据约束](03-architecture.md#键与应用约束) | 核对表间关系、主外键、三范式与迁移路径 |
 | [深色观片](design/dark-photo-viewer.md) · [交互与接口对照表](design/dark-photo-viewer-validation.md#观片页交互与接口对照表) | 核对手机端的照片浏览、评分、授权和异常恢复 |
 | [API 契约](api/openapi.yaml) · [本地联调](api/local-walkthrough.md) | 区分现有接口与规划项，以合成数据验证行为 |
@@ -27,6 +28,7 @@
 
 | 资料 | 用途 |
 |---|---|
+| [两轮迭代与测试计划](design/iteration-test-plan.md) | 核对网页交付、重启和换版的负责人、数据、验收条件与覆盖率口径 |
 | [后端基础验证](api/backend-baseline.md) · [图片上传与持久化验证](api/photo-storage-validation.md) | 复现健康检查、数据库连接和图片存储测试 |
 | [核心用例与实测](13-traceability.md#核心用例的分析模型与实测) · [双账号联调](api/local-walkthrough.md#从入组到导出的双账号验收) | 对照模型和测试，从邀请入组复现到撤回授权后旧清单失效 |
 | [技术风险](07-risk-register.md) · [工程验证记录](verification-log.md) | 查阅待验证的风险和已有测试结果 |
