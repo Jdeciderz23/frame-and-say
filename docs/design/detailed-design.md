@@ -53,7 +53,7 @@
 | 404 / 409 | 找不到清单时刷新。已有清单失效时提示重新核对并确认，绝不跳过失效项 |
 | 准备原图或 ZIP 失败 503、网络中断 | 保留已展开的清单，允许显式重试。错误内容不保存为 ZIP |
 
-基线 `a6211a7` 已支持页面确认和接口导出。[网页下载交互设计](https://github.com/Jdeciderz23/frame-and-say/issues/115#issuecomment-7941579207) 还需验证同一活动防重复提交、切换活动或退出时取消请求，以及忽略迟到的响应。[构件一专项设计](https://github.com/Jdeciderz23/frame-and-say/issues/116) 跟踪正式会话与接口联调。
+基线 `a6211a7` 已支持页面确认和接口导出。[网页下载交互设计](https://github.com/Jdeciderz23/frame-and-say/issues/115#issuecomment-7941579207) 还需验证同一活动防重复提交、切换活动或退出时取消请求，以及忽略迟到的响应。[构件一专项设计及双会话复验](https://github.com/Jdeciderz23/frame-and-say/blob/81da40a5f66797353207148c8ad717d7eafe6cee/docs/design/consent-export.md) 采用 [#121](https://github.com/Jdeciderz23/frame-and-say/pull/121) 的固定版本。
 
 ## 构件二　推荐生成与快照读取
 
