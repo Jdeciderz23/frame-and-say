@@ -4,6 +4,8 @@
 
 ![部署图。宿主机回环端口映射到 Compose 应用，Nginx 反向代理 Spring Boot，MySQL 与私有图片各使用一个持久化卷。图中另列本机开发入口和可选 OIDC。](../models/previews/deployment.png)
 
+左侧是 Compose 全栈，右侧是本机开发。实线表示请求或数据读写，灰色虚线表示启动依赖，紫色虚线表示可选的 OIDC 登录流程。
+
 ## 默认拓扑
 
 | 连线 | 配置与检查点 |
@@ -21,15 +23,24 @@
 
 本机开发时，`./scripts/dev.sh` 在宿主机运行 Vite `127.0.0.1:5173` 和 Spring Boot `127.0.0.1:8080`。Vite 将 `/api` 及登录入口、回调两条路由转发到本机后端。演示模式使用内存 H2。如需本机应用配合容器 MySQL，先运行 `docker compose up -d --wait mysql`，再运行 `./scripts/dev.sh --local`。默认端口下，本机开发入口和整套 Compose 应用入口分别使用。MinIO 实验配置另存。 [Vite 配置](../frontend/vite.config.ts) · [本机启动](../README.md#本地运行) · [MinIO 实验](../docker-compose.storage.yml)
 
-OIDC 默认关闭。启用时，浏览器访问 `/oauth2/authorization/frame`，由后端发起跳转。外部提供方经浏览器把授权码送回已注册的 `/login/oauth2/code/frame`，后端完成令牌交换、内部账号映射和会话建立，再把浏览器送回应用。Nginx 配置可转发这两条精确路由。若回调走 Nginx，需通过本地 Compose 覆盖配置向后端注入 OIDC 配置，填写浏览器可达且已注册的 `FRAME_OIDC_REDIRECT_URI`，同时匹配 `FRAME_FRONTEND_ORIGIN`，并确保后端容器能访问提供方。应用默认回调和现有本机 OIDC 验收使用宿主机 `8080`。Keycloak 是该联调使用的可选提供方。 [应用配置](../backend/src/main/resources/application.yml) · [本机 OIDC 验收](design/oidc-login-validation.md)
+OIDC 默认关闭。启用后，浏览器从 `/oauth2/authorization/frame` 发起登录，按后端指引跳转到身份提供方。登录成功后，浏览器携授权码访问已注册的回调。后端向提供方换取令牌，映射内部账号，建立会话并引导浏览器回到应用。
+
+- **本机联调**　浏览器从 Vite 的 5173 端口发起登录，直接回调本机后端 `http://127.0.0.1:8080/login/oauth2/code/frame`。这是应用的默认回调地址。联调使用 Keycloak。
+- **Compose 可选配置**　Nginx 可代理登录入口和回调。通过 Compose 覆盖文件向后端注入 OIDC 配置，注册浏览器可达的回调地址并填入 `FRAME_OIDC_REDIRECT_URI`，同时匹配 `FRAME_FRONTEND_ORIGIN`。后端容器也须能访问提供方。
+
+[应用配置](../backend/src/main/resources/application.yml) · [本机 OIDC 验收](design/oidc-login-validation.md)
 
 ## 启动与相册冒烟
 
-在仓库根目录执行，环境需要可用的 Docker Compose 和 Node.js 24。以下使用默认端口和一个独立的 Compose 项目。运行冒烟前确认这三个宿主机端口空闲，并使用由初始化脚本提供的两份本机测试令牌。
+在仓库根目录执行，环境需要可用的 Docker Compose 和 Node.js 24。在新终端中整段运行。先确认宿主机的 5173、8080 和 3306 端口空闲，并使用初始化脚本生成的两份本机测试令牌。每次复验都使用独立的项目名和数据卷。
 
 ```sh
+(
+set -eu
 ./scripts/init-env.sh
-export COMPOSE_PROJECT_NAME=frame-say-deploy-check
+export COMPOSE_PROJECT_NAME="frame-say-deploy-$(date +%s)-$$"
+export FRONTEND_PORT=5173 BACKEND_PORT=8080 DB_PORT=3306
+echo "Compose 项目 $COMPOSE_PROJECT_NAME"
 docker compose --profile app up -d --build --wait --wait-timeout 180
 docker compose --profile app ps
 curl --fail --silent --show-error http://127.0.0.1:8080/actuator/health/readiness
@@ -39,14 +50,21 @@ smoke_dir="$(mktemp -d)"
 node --env-file=.env scripts/smoke-compose.mjs create "$smoke_dir/album.json"
 node --env-file=.env scripts/smoke-photo-storage.mjs create "$smoke_dir/photos.json" --compose
 
+docker compose --profile app stop backend
+curl --fail --silent --show-error --max-time 5 http://127.0.0.1:5173/ --output /dev/null
+health_code=$(curl --silent --show-error --max-time 5 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:5173/api/health)
+echo "后端停机时代理返回 HTTP $health_code"
+test "$health_code" = 502 || test "$health_code" = 504
+
 docker compose --profile app stop mysql
 docker compose --profile app up -d --wait --wait-timeout 150
 node --env-file=.env scripts/smoke-compose.mjs verify "$smoke_dir/album.json"
 node --env-file=.env scripts/smoke-photo-storage.mjs verify "$smoke_dir/photos.json" --compose
 docker compose --profile app down
+)
 ```
 
-冒烟脚本通过 Nginx 创建合成活动、加入成员、上传照片和读取受保护缩略图。浏览器可打开 `http://127.0.0.1:5173`，在「我的活动」连接本机联调身份，再进入相册。业务验证用临时快照记录重启前的 ID 和哈希，供第二次读取对照。停机时使用 `down` 保留数据卷。 [网页操作](api/local-walkthrough.md) · [业务冒烟](../scripts/smoke-compose.mjs) · [照片持久化冒烟](../scripts/smoke-photo-storage.mjs)
+脚本经 Nginx 创建合成活动、加入成员、上传照片并读取受保护的缩略图。单独停止后端时，首页应仍可访问，代理健康请求应返回 `502` 或 `504`。随后停止 MySQL，沿用原卷启动数据库与后端，按临时快照比对重启前后的 ID 和文件哈希。最后的 `down` 保留数据卷。若中途退出，使用输出的项目名执行 `docker compose -p <项目名> --profile app down` 停止该测试项目。 [网页操作](api/local-walkthrough.md) · [业务冒烟](../scripts/smoke-compose.mjs) · [照片持久化冒烟](../scripts/smoke-photo-storage.mjs)
 
 ## 已核查的结果
 

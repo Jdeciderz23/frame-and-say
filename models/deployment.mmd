@@ -1,61 +1,74 @@
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 30
+    rankSpacing: 56
+    subGraphTitleMargin:
+      top: 6
+      bottom: 12
+    curve: linear
+    padding: 13
+    wrappingWidth: 260
+  themeVariables:
+    fontSize: 16px
+    edgeLabelBackground: "#ffffff"
+    lineColor: "#64748b"
+---
 flowchart TB
-    browser["浏览器"]
-    idp["外部 OIDC 提供方<br/>可选"]
-
-    subgraph host["Docker 宿主机"]
-        subgraph ports["宿主机回环端口 · 127.0.0.1"]
-            webPort["5173 · FRONTEND_PORT"]
-            apiPort["8080 · BACKEND_PORT"]
-            dbPort["3306 · DB_PORT"]
+    browser(["浏览器"])
+    subgraph host["Docker 宿主机 · 端口绑定 127.0.0.1"]
+        webPort["5173 · 网页"]
+        apiPort["8080 · 就绪探针"]
+        subgraph network["Compose 网络"]
+            nginx["frontend · Nginx :80<br/>静态页面与反向代理"]
+            backend["backend · Spring Boot :8080<br/>成员鉴权与业务逻辑"]
+            mysql["mysql · MySQL 8.4.13 :3306<br/>宿主机 3306 → 容器 3306"]
         end
-
-        subgraph network["Compose 默认网络"]
-            nginx["frontend · Nginx :80<br/>Vue 静态页面与反向代理"]
-            backend["backend · Spring Boot :8080<br/>local profile · Flyway · 成员鉴权"]
-            mysql["mysql · MySQL 8.4.13 :3306"]
-        end
-
-        subgraph volumes["Compose 持久化卷"]
-            photoData[("photo-data<br/>/app/data")]
-            mysqlData[("mysql-data<br/>/var/lib/mysql")]
-        end
-
-        subgraph dev["本机开发 · 独立于 Compose 应用入口"]
-            vite["Vite · 127.0.0.1:5173"]
-            devBackend["本机 Spring Boot · 127.0.0.1:8080"]
+        subgraph volumes["持久化卷"]
+            photoData[("photo-data · /app/data<br/>原图与缩略图")]
+            mysqlData[("mysql-data · /var/lib/mysql<br/>业务记录")]
         end
     end
 
-    browser -->|"默认 Compose 网页与 /api"| webPort
+    browser -->|"Compose 入口"| webPort
     webPort -->|"映射至 :80"| nginx
-    apiPort -->|"映射至 :8080 · 直连就绪探针"| backend
-    dbPort -->|"映射至 :3306 · 本机数据库客户端"| mysql
-    nginx -->|"HTTP · /api/ 与可选 OIDC 路由"| backend
-    backend -->|"JDBC · mysql:3306 · Flyway 与业务数据"| mysql
-    backend -->|"鉴权后读写 /app/data/photos"| photoData
-    mysql -->|"读写数据库文件"| mysqlData
+    apiPort --> backend
+    nginx -->|"/api/ 与可选登录回调"| backend
+    backend -->|"JDBC · Flyway"| mysql
+    backend -->|"鉴权后访问 /app/data/photos"| photoData
+    mysql -->|"读写数据"| mysqlData
 
-    backend -.->|"启动等待 · MySQL SELECT 1"| mysql
-    nginx -.->|"启动等待 · 后端 readiness"| backend
+    backend -.->|"等待 SELECT 1 成功"| mysql
+    nginx -.->|"等待后端就绪"| backend
 
-    browser -->|"本机开发入口 · 二选一"| vite
-    vite -->|"转发 /api 与两条身份路由"| devBackend
-    devBackend -->|"仅 --local 模式经宿主机端口连 MySQL"| dbPort
+    subgraph dev["本机 · 127.0.0.1"]
+        vite["Vite :5173"]
+        devBackend["本机 Spring Boot :8080<br/>默认使用内存 H2"]
+        localDb["--local · 宿主机 3306<br/>映射到 Compose MySQL"]
+    end
 
-    browser -.->|"OIDC 登录 · 浏览器重定向"| idp
-    idp -.->|"浏览器携授权码回到已注册回调"| browser
-    backend -.->|"可选 · 服务端换取令牌"| idp
+    browser -->|"本机开发入口"| vite
+    vite -->|"/api 与登录路由"| devBackend
+    devBackend -->|"可选数据库"| localDb
 
+    idp["外部 OIDC 提供方<br/>可选登录"]
+    browser <-.->|"跳转登录<br/>返回授权码"| idp
+    browser -.->|"携授权码回调本机<br/>/login/oauth2/code/frame"| devBackend
+    devBackend -.->|"本机后端<br/>换取令牌"| idp
+    backend -.->|"可选 OIDC<br/>换取令牌"| idp
+
+    %% OIDC 登录、回调与令牌交换
+    linkStyle 12,13,14,15 stroke:#7e22ce,color:#581c87
     classDef entrance fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e
     classDef service fill:#ecfdf5,stroke:#047857,color:#064e3b
     classDef storage fill:#fef3c7,stroke:#a16207,color:#713f12
     classDef optional fill:#f3e8ff,stroke:#7e22ce,color:#581c87
-    class browser,webPort,apiPort,dbPort entrance
+    class browser,localDb,webPort,apiPort entrance
     class nginx,backend,mysql,vite,devBackend service
     class photoData,mysqlData storage
     class idp optional
     style host fill:#f8fafc,stroke:#94a3b8,color:#0f172a
-    style ports fill:#eff6ff,stroke:#93c5fd,color:#1e3a8a
     style network fill:#f0fdfa,stroke:#5eead4,color:#134e4a
     style volumes fill:#fffbeb,stroke:#fcd34d,color:#78350f
     style dev fill:#f1f5f9,stroke:#94a3b8,color:#334155
