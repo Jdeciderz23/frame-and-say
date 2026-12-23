@@ -278,7 +278,9 @@ Content-Type: application/json
 | [V10](https://github.com/Jdeciderz23/frame-and-say/pull/98) | 新增 `oidc_accounts`，保存登录身份与内部账号的对应关系。原有账号和活动无需回填。 |
 | [V11](https://github.com/Jdeciderz23/frame-and-say/pull/96) | 新增推荐结果、入选版本和汇总原因三张表。 |
 
-已有数据库按顺序应用 V10、V11，新数据库从 V1 开始初始化。[Flyway 默认关闭乱序迁移](https://documentation.red-gate.com/flyway/reference/configuration/flyway-out-of-order-setting)。下面的记录只覆盖 H2。MySQL 8.4 的空库初始化和保留数据升级还需单独验证。
+已有 V9 数据库按顺序应用 V10、V11，也可以在包含两份脚本的同一次发布中依序升级。新数据库从 V1 开始初始化。 [Flyway 的乱序迁移设置](https://documentation.red-gate.com/flyway/reference/configuration/flyway-namespace/flyway-out-of-order-setting)
+
+#### H2 文件库初验
 
 **2026 年 12 月 17 日复测**　在 Windows、Java 21、Flyway 11.7.2 环境下，使用 H2 2.3.232 文件库及 `MODE=MySQL`。保留 `9b0c701` 演示应用中的 V1–V9 脚本，通过 Flyway 的 `filesystem:` 路径加载 `a272e20` 和 `48c7b6a` 的 V10、V11 脚本。
 
@@ -288,5 +290,18 @@ Content-Type: application/json
 | 空库初始化 | 同时提供 V10、V11 后，以全新的 H2 文件启动。Flyway 依序成功安装 V1–V11，新增四张表存在，就绪探针正常，活动列表为空。 |
 
 V11 的集成测试还验证了非法用途和不存在的活动会被拒绝，删除主表记录会级联删除入选条目与推荐原因。[集成测试断言](https://github.com/Jdeciderz23/frame-and-say/blob/48c7b6a35e0af2cf90ac7bcc15be83b226c364e9/backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java#L341-L365) · [迁移核对记录](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7726935667)
+
+#### MySQL 8.4.13 主线复验
+
+唐独彪（`toepyue`）在 macOS 27.2.1 aarch64 上使用 Docker 29.9.3、MySQL 8.4.13 容器及持久化数据卷。后端从各主线提交打包，使用 Java 21.0.2、Spring Boot 3.5.16 的 `local` profile 和 Flyway 11.7.2，并在升级时保留私有图片目录。 [#103 的实测原文](https://github.com/Jdeciderz23/frame-and-say/issues/103#issuecomment-7832581548)
+
+| 场景 | 主线提交 | 实测结果 |
+|---|---|---|
+| 空库初始化 | `c9e146b` | Flyway 依序成功安装 V1–V11，创建 18 张业务表。readiness 为 `UP`，`GET /api/events` 返回空数组。 |
+| 已有库逐步升级 | `9b0c701` → `bc31b57` → `c9e146b` | V9 预先写入活动、成员、两张照片共三个版本、名单、评分、授权及最终清单。两次升级后的 readiness 均为 `UP`，V1–V9 校验和保持一致。旧活动、照片、版本历史、评分、授权和已确认清单可读。三个版本的缩略图和磁盘原图 SHA-256 均一致，匿名读缩略图为 `401`。 |
+| 已有库单次发布直接升级 | `9b0c701` → `c9e146b` | 单次启动按序执行 V10、V11。readiness 为 `UP`，V1–V9 校验和、旧活动和照片、原图和缩略图 SHA-256 及匿名 `401` 与 V9 基线一致。 |
+| V11 重启后验证 | `c9e146b` | 在旧活动生成、重算并由成员读回推荐。重启 MySQL 容器及后端后，旧数据与推荐快照仍可读。撤回授权后推荐标记 `stale: true`，旧清单导出返回 `409`。 |
+
+在真实 MySQL 上另核对了 V11 的重复主键、非法用途、孤立外键及父行删除级联。全栈容器的启动、代理访问与卷持久化步骤见 [Compose 部署与启动验证](compose-deployment.md)。
 
 </details>
