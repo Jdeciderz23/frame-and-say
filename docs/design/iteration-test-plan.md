@@ -70,7 +70,7 @@ set -eu
 export COMPOSE_PROJECT_NAME="frame-say-r2-$(date +%s)-$$"
 export FRONTEND_PORT=15173 BACKEND_PORT=18080 DB_PORT=13306
 state_dir=$(mktemp -d)
-echo "复验项目 $COMPOSE_PROJECT_NAME，记录目录 $state_dir"
+echo "复验项目 ${COMPOSE_PROJECT_NAME}，记录目录 ${state_dir}"
 docker compose --profile app up -d --build --wait --wait-timeout 180
 node --env-file=.env scripts/smoke-reviewed-export.mjs create "$state_dir/export.json"
 docker compose --profile app stop backend mysql
