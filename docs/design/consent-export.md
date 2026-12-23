@@ -20,6 +20,8 @@
 
 [保存名单](../../backend/src/main/java/com/groupphoto/consensus/photo/PhotoService.java)时，首次确认或成员集合改变会递增修订号。重复保存同一已确认集合不增加修订号。换版后使用新的版本 ID，即使出镜人相同也需重新核对。
 
+撤回许可后，原清单在该用途下暂时无法下载。如果版本和名单修订均未改变，出镜者恢复许可且所有条目再次合格，原清单可以通过复核。若清单内的照片已经换版或名单修订改变，即使重新取得许可，也要另行确认清单。
+
 ## 推荐、确认与下载的交接
 
 1. **生成推荐。** [RecommendationService](../../backend/src/main/java/com/groupphoto/consensus/recommendation/RecommendationService.java) 按活动和用途调用 `recommendationEligibility`，取得当前各照片的 ID、版本、修订和资格。只有合格候选进入选片。成员读取已保存的推荐时，服务比较当前资格指纹，发生变化则标记 `stale=true`，不会自动重算。
@@ -66,4 +68,9 @@
 | B 允许第二张公开发布，再将其群内决定改为拒绝。A 重试原清单并尝试追加 `?purpose=PUBLIC_POST` | 两次均为 409，无附件。推荐标记已过期，A 仍看到原两项，B 只看到一项 |
 | A 仅确认剩余一张，下载新清单，再请求原清单 | 新清单 200，只有对应原图，旧清单仍为 409 |
 
-**集成测试。** 在后端目录用 Maven Wrapper 运行 `./mvnw.cmd -B -o verify`（使用本机依赖缓存），179 项通过，失败、错误、跳过均为 0。其中 [ReviewedPhotoExportIntegrationTest](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) 的 7 项全部通过。`rechecksAllVersionsAfterPreparingTheZip` 使用测试身份，在打开第二张原图时将第一张的群内许可改为拒绝，断言返回 `409`、问题详情和无附件头。该时序由测试桩触发。网页下载按钮与错误提示仍需在 [#115](https://github.com/Jdeciderz23/frame-and-say/issues/115) 接入后联合验收。
+**集成测试。** 在后端目录用 Maven Wrapper 运行 `./mvnw.cmd -B -o verify`（使用本机依赖缓存），179 项通过，失败、错误、跳过均为 0。其中 [ReviewedPhotoExportIntegrationTest](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java) 的 7 项全部通过。其中两项分别验证以下行为。
+
+- **用途隔离**　`deliversOnlyExactReviewedFilesThenRejectsTheWholeZipAfterRevocation` 先让两张照片都获得群内分享和公开发布许可，再仅撤回第二张的群内许可。给原群内清单的下载请求追加 `?purpose=PUBLIC_POST` 仍返回 `409`，没有附件。
+- **打包期间撤回**　`rechecksAllVersionsAfterPreparingTheZip` 使用测试桩在打开第二张原图时撤回第一张的群内许可。发送前复核返回 `409` 和问题详情，响应不带附件头。
+
+网页下载按钮与错误提示仍需在 [#115](https://github.com/Jdeciderz23/frame-and-say/issues/115) 接入后联合验收。
