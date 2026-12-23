@@ -4,7 +4,7 @@
 
 读取推荐时，系统比较生成时与当前的资格指纹。指纹不同，成员会看到标记为历史记录的原结果。下载时，服务端另行核对清单内每个版本的当前资格。
 
-对应 [UC-15 获得符合用途的推荐组合](../11-srs.md#uc-15)、[UC-16 读懂入选理由](../11-srs.md#uc-16)、[UC-17 核对数量不足的原因](../11-srs.md#uc-17)、[UC-18 调整数量重新计算](../11-srs.md#uc-18) 及 [NFR-02 小规模推荐响应时间](../11-srs.md#nfr-02)。调用顺序与契约基线见 [UC-15 推荐顺序图](../../models/recommendation-sequence.md)、[推荐输入输出契约](../api/recommendation-dto.md) 与 [OpenAPI 契约](../api/openapi.yaml)。授权与导出复核见构件一 [#116](https://github.com/Jdeciderz23/frame-and-say/issues/116)（[PR #121](https://github.com/Jdeciderz23/frame-and-say/pull/121)），各构件的协作方式见总稿 [#114](https://github.com/Jdeciderz23/frame-and-say/issues/114)（[PR #122](https://github.com/Jdeciderz23/frame-and-say/pull/122)）。
+对应 [UC-15 获得符合用途的推荐组合](../11-srs.md#uc-15)、[UC-16 读懂入选理由](../11-srs.md#uc-16)、[UC-17 核对数量不足的原因](../11-srs.md#uc-17)、[UC-18 调整数量重新计算](../11-srs.md#uc-18) 及 [NFR-02 小规模推荐响应时间](../11-srs.md#nfr-02)。调用顺序与契约基线见 [UC-15 推荐顺序图](../../models/recommendation-sequence.md)、[推荐输入输出契约](../api/recommendation-dto.md) 与 [OpenAPI 契约](../api/openapi.yaml)。授权与导出复核见[构件一详细设计](consent-export.md)，各构件的协作方式见总稿 [#114](https://github.com/Jdeciderz23/frame-and-say/issues/114)（[PR #122](https://github.com/Jdeciderz23/frame-and-say/pull/122)）。
 
 ## 构件职责与双入口调用顺序
 
