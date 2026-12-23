@@ -103,7 +103,7 @@ Windows 上以 Chromium 模拟 375×667、DPR 2，通过真实 Vite 代理访问
 
 ## 三栏选片工作台复测
 
-桌面界面按预设图分为活动导航、大图与缩略图、评片与版本三栏。Vue 样式采用 Astryx 的语义颜色、间距、圆角和键盘焦点规范。小于 1080 CSS px 时沿用手机深色观片布局。预览仍通过现有的受保护缩略图接口，图片最长边为 320 px。[Astryx Tokens](https://astryx.atmeta.com/docs/tokens)
+桌面界面按预设图分为活动导航、大图与缩略图、评片与版本三栏。Vue 样式采用 Astryx 的语义颜色、间距、圆角和键盘焦点规范。1080 CSS px 起显示三栏，760–1079 CSS px 并排显示观片和评片区，小于 760 CSS px 时使用单栏深色观片。手机观片在系统浅色和深色下均保持深色。预览仍通过现有的受保护缩略图接口，图片最长边为 320 px。[Astryx Tokens](https://astryx.atmeta.com/docs/tokens)
 
 | 检查 | 记录 |
 | --- | --- |
@@ -173,3 +173,23 @@ Windows 上以 Chromium 模拟 375×667、DPR 2，通过真实 Vite 代理访问
    - 尚未生成时显示空态。遇到临时故障，可按原用途重新读取。返回 `stale: true` 时，旧结果显示为「历史记录」。
 
 **12 月 18 日复测**　在 Chrome 375×667、Spring Boot 和 H2 上验证成员直接上传、空相册首张上传、切换用途和活动、撤回后返回、延迟送达以及模拟 503、504 后恢复。没有观察到成员端提交推荐或自动重传照片。发起人重新生成与原有观片回归通过。[成员端测试](../../frontend/src/components/useMemberRecommendation.test.ts) · [服务端生成与查回](../../backend/src/test/java/com/groupphoto/consensus/recommendation/RecommendationIntegrationTest.java)
+
+<a id="responsive-ui-mainline-check"></a>
+
+## 全站响应式主线验收
+
+被测主线为 [`a6211a7`](https://github.com/Jdeciderz23/frame-and-say/commit/a6211a7011dd836ee3ac8f00194ae639e3924c82)，已包含 [#93](https://github.com/Jdeciderz23/frame-and-say/pull/93) 和 [#96](https://github.com/Jdeciderz23/frame-and-say/pull/96)。在 Windows 上用 Vite 生产预览转发至 Java 21 / H2，使用合成活动和照片。
+
+| 检查 | 结果 |
+| --- | --- |
+| 响应式和主题 | Chromium 检查 320×568、375×667、430×932、844×390、768×1024、1024×768、1080×720、1586×992。浅色和深色各检查 8 种页面状态，共 128 项。首页、活动列表、服务连接、邀请、404、相册入口、活动封面和观片均无整页横向溢出。375 px 观片在两种系统主题下均为深色（外层 `#141a24`、相框 `#11161c`）。 |
+| 桌面交互 | 三栏、缩放与复位、相邻照片切换、键盘页签、历史版本和邀请弹窗通过。 |
+| 手机交互 | Chromium 375×667、DPR 2。从封面进入观片，缩略图高亮随照片切换，刷新或返回保留照片及版本。合照 V2 刷新读回 `0 / ALLOW / DENY`，取消、关闭和 Esc 合计 0 次授权写入。缩略图 503 与名单修订 409 可恢复，非成员无法访问。WebKit 使用 iPhone 模拟，390×664 竖屏和 844×390 横屏无整页横向溢出，触控缩放、切换历史版本和取消分享通过，320×568 可接受邀请。 |
+| 四候选推荐 | 目标 3 张时选 2 张、缺 1 张、授权受限 2 张，最低成员效用 1、总效用 2。目标改为 2 张后，同一组合显示完整。组员另在主线核对过普通成员只读、撤回后失效、活动默认目标和已确认清单保留。[推荐契约与主线复验 #102](https://github.com/Jdeciderz23/frame-and-say/issues/102#issuecomment-7832578880) |
+| 构建和测试 | `pnpm test` 76 项、`pnpm run build`、离线 Maven `verify` 179 项及打包通过。GitHub 的 frontend、backend、mysql-compose 均通过。[主线 CI](https://github.com/Jdeciderz23/frame-and-say/actions/runs/50250026814) |
+
+[桌面 1586×992](assets/responsive-desktop.png) · [平板 768×1024](assets/responsive-tablet.png) · [手机 375×667](assets/responsive-mobile.png) · [手机公开确认](assets/responsive-mobile-consent.png) · [WebKit iPhone 模拟](assets/responsive-iphone-webkit.png)
+
+[数量不足](assets/responsive-recommendation-short.png) · [重算完整](assets/responsive-recommendation-complete.png)
+
+本节手机截图来自浏览器模拟。另有 [#74 实体手机复测](https://github.com/Jdeciderz23/frame-and-say/issues/74#issuecomment-7588321875)。华为 nova 12 Ultra 上 320 px 缩略图可辨认两侧人物，320 px 局域网加载至解码完成的中位数为 33 ms。640 px 离线对照能辨认胸牌双线，受保护高分辨率预览适用范围仍按设计议题评估。
