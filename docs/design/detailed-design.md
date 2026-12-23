@@ -53,17 +53,17 @@
 | 404 / 409 | 找不到清单时刷新。已有清单失效时提示重新核对并确认，绝不跳过失效项 |
 | 准备原图或 ZIP 失败 503、网络中断 | 保留已展开的清单，允许显式重试。错误内容不保存为 ZIP |
 
-基线 `a6211a7` 已支持页面确认和接口导出。[网页下载交互设计](https://github.com/Jdeciderz23/frame-and-say/issues/115#issuecomment-7941579207) 还需验证同一活动防重复提交、切换活动或退出时取消请求，以及忽略迟到的响应。[构件一专项设计及双会话复验](https://github.com/Jdeciderz23/frame-and-say/blob/81da40a5f66797353207148c8ad717d7eafe6cee/docs/design/consent-export.md) 采用 [#121](https://github.com/Jdeciderz23/frame-and-say/pull/121) 的固定版本。
+基线 `a6211a7` 已支持页面确认和接口导出。[网页下载交互设计](https://github.com/Jdeciderz23/frame-and-say/issues/115#issuecomment-7941579207) 还需验证同一活动防重复提交、切换活动或退出时取消请求，以及忽略迟到的响应。详见[授权与整单导出复核](consent-export.md)及[双会话实测](consent-export.md#验收依据)。
 
 ## 构件二　推荐生成与快照读取
 
-[UC-15](../11-srs.md#uc-15-获得符合用途的推荐组合) · [调用顺序](../../models/recommendation-sequence.md) · [推荐服务](../../backend/src/main/java/com/groupphoto/consensus/recommendation/RecommendationService.java) · [构件二专项设计](https://github.com/Jdeciderz23/frame-and-say/issues/117)
+[UC-15](../11-srs.md#uc-15-获得符合用途的推荐组合) · [调用顺序](../../models/recommendation-sequence.md) · [推荐服务](../../backend/src/main/java/com/groupphoto/consensus/recommendation/RecommendationService.java) · [推荐选片与快照失效](recommendation-selection.md)
 
 **生成**　`RecommendationService.select` 校验发起人，在 `READ_COMMITTED` 事务内锁定活动行。构件一提供所选用途的资格，服务读取成员及评分。[CandidateFilter](../../backend/src/main/java/com/groupphoto/consensus/recommendation/CandidateFilter.java) 先过滤，[FairSelector](../../backend/src/main/java/com/groupphoto/consensus/recommendation/FairSelector.java) 再逐张选取。每一步优先最大化入选后最低成员累计评分，并列时取总分高者，再按版本 ID 字典序取小者。未评分暂按 0 参与计算，存储上仍与明确评分 0 区分。
 
 **保存**　[RecommendationStore](../../backend/src/main/java/com/groupphoto/consensus/recommendation/RecommendationStore.java) 在同一事务中保存 `recommendation_results`、`recommendation_selected_versions`、`recommendation_reasons`。同一活动的并发生成串行写入，后一次不会拼入前一次的顺序或原因。不同用途各自保存最近一次结果。
 
-**读取**　`read` 要求活动成员，在 `REPEATABLE_READ` 事务中取快照。尚未生成返回 404。按版本 ID 排序，比较该用途全部当前可见版本的 ID、名单修订、资格及原因。指纹变化便返回原结果和 `stale=true`。只改评分或增加成员不改变这组字段，效用仍解释生成时的评分。重新生成才采用新输入。
+**读取**　`read` 要求活动成员，在 `REPEATABLE_READ` 事务中取快照。该用途尚未生成时返回 404，不返回 `stale`。按版本 ID 排序，比较该用途全部当前可见版本的 ID、名单修订、资格及原因。指纹变化便返回原结果和 `stale=true`。只改评分或增加成员不改变这组字段，效用仍解释生成时的评分。重新生成才采用新输入。
 
 ### 四候选推演
 
@@ -74,17 +74,20 @@
 | Z | 未评、未评 | 待确认 | 排除 |
 | W | +1、+1 | 拒绝 | 排除 |
 
-X、Y 单独入选时最低分均为 0、总分均为 1，先取版本 ID 较小者，再加入另一张，累计为 (1, 1)。目标 3 时选 2、缺 1、授权受限 2。改为 2 后顺序保持，最低效用 1、总效用 2，缺口消失。成员读到相同汇总，响应不包含被拒者身份或被排除的版本 ID。[契约与实测](../api/recommendation-dto.md#recommendation-http-check)
+X、Y 单独入选时最低分均为 0、总分均为 1，先取版本 ID 较小者，再加入另一张，累计为 (1, 1)。目标 3 时选 2、缺 1、授权受限 2。改为 2 后顺序保持，最低效用 1、总效用 2，缺口消失。成员读到相同汇总，响应不包含拒绝者身份或生成时已排除的版本 ID。[契约与实测](../api/recommendation-dto.md#recommendation-http-check)
 
 ### B 撤回其中一张后
 
 - [成员端](../../frontend/src/components/useMemberRecommendation.ts) 返回相册、切换用途或刷新时重读快照。失效时仍可查看生成时的记录。
 - [发起人端](../../frontend/src/components/usePhotoRecommendation.ts) 返回相册时复核非空入选集合，入选版本失格就隐藏旧结果并提示重算。读取失败提示核对未完成。这里检查入选资格，范围小于服务端的全体候选指纹。
-- 两端均在操作时核对。即使页面停留在旧状态，交付服务也独立复核。A 仍看到原清单两项，B 只看到合格的一项，原清单整单导出返回 409。重算后若只想交付剩余一张，A 必须另行确认。
+- 两端均在操作时核对。即使页面停留在旧状态，交付服务也独立复核。A 仍看到原清单两项，B 只看到合格的一项，原清单整单导出返回 409。若只想交付剩余一张，A 必须另行确认。
+- 如果 B 在同一版本、同一名单修订下恢复许可，所有条目再次合格时，原清单可以重新下载。只给清单外的 Z 换版会让推荐过期，不影响原清单交付。
 
 ## 部署与依赖
 
-[部署图](https://github.com/Jdeciderz23/frame-and-say/blob/165baadccde2a25348b4c520b2c9c260b02344a1/models/previews/deployment.png) · [图源](https://github.com/Jdeciderz23/frame-and-say/blob/165baadccde2a25348b4c520b2c9c260b02344a1/models/deployment.mmd) · [启动与重启核对](https://github.com/Jdeciderz23/frame-and-say/blob/165baadccde2a25348b4c520b2c9c260b02344a1/docs/compose-deployment.md) 取自 [#119](https://github.com/Jdeciderz23/frame-and-say/pull/119) 的固定提交 `165baad`。运行参数以 [Compose 配置](../../docker-compose.yml) 为准。
+[部署图](../../models/previews/deployment.png) · [图源](../../models/deployment.mmd) · [启动与重启核对](../compose-deployment.md)
+
+运行参数以 [Compose 配置](../../docker-compose.yml) 为准。
 
 在 `app` 配置下，浏览器访问宿主机回环端口 5173，映射到 Nginx 的 80 端口。`/api` 经代理到 `backend:8080`。后端等 `mysql:3306` 健康后迁移，前端等后端就绪。业务记录保存在 `mysql-data`，原图和缩略图保存在 `photo-data`。浏览器不能直读私有卷。
 

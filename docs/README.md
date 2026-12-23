@@ -17,7 +17,7 @@
 | 资料 | 用途 |
 |---|---|
 | [系统架构](03-architecture.md#系统架构) · [模块调用](03-architecture.md#模块和调用方向) · [ADR 001](adr/001-modular-monolith.md) | 了解照片从上传到导出的处理流程，以及后端采用模块化单体的理由 |
-| [推荐、确认与导出详细设计](design/detailed-design.md) · [部署图](https://github.com/Jdeciderz23/frame-and-say/blob/165baadccde2a25348b4c520b2c9c260b02344a1/models/previews/deployment.png) | 沿 UC-15、UC-21、UC-22 核对资格、快照、整单复核与部署路径 |
+| [推荐、确认与导出详细设计](design/detailed-design.md) · [授权与导出](design/consent-export.md) · [推荐选片](design/recommendation-selection.md) · [部署图](../models/previews/deployment.png) | 沿 UC-15、UC-21、UC-22 核对资格、快照、整单复核与部署路径 |
 | [数据库 ER 图](03-architecture.md#数据实体与授权接口) · [数据约束](03-architecture.md#键与应用约束) | 核对表间关系、主外键、三范式与迁移路径 |
 | [深色观片](design/dark-photo-viewer.md) · [交互与接口对照表](design/dark-photo-viewer-validation.md#观片页交互与接口对照表) | 核对手机端的照片浏览、评分、授权和异常恢复 |
 | [API 契约](api/openapi.yaml) · [本地联调](api/local-walkthrough.md) | 区分现有接口与规划项，以合成数据验证行为 |
