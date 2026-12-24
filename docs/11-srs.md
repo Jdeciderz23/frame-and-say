@@ -3,8 +3,8 @@
 | 文档信息 | 内容 |
 |---|---|
 | 项目名称 | 照有商量 · Frame & Say |
-| 修订日期 | 2026 年 11 月 27 日 |
-| 本次修订负责人 | 郭炫君（lzndXJ） |
+| 需求基线 | SRS v1.0 · 2026 年 12 月 24 日 |
+| 规约整理与归档 | 郭炫君（lzndXJ）整理，靳岱泽（Jdeciderz23）归档 |
 | 关联任务 | [需求与交付计划 #19](https://github.com/Jdeciderz23/frame-and-say/issues/19)、[需求评审 #7](https://github.com/Jdeciderz23/frame-and-say/issues/7) |
 
 ## 1 引言
@@ -201,7 +201,7 @@ flowchart TD
 
 **关联需求**：US-11 · [#21](https://github.com/Jdeciderz23/frame-and-say/issues/21)。
 
-**使用者与前提**：活动参加者；需要访问活动或执行受保护操作。外部身份提供方是待选的次参与者。
+**使用者与前提**：活动参加者；需要访问活动或执行受保护操作。使用第三方登录时，外部身份提供方是次参与者。
 
 **功能说明**：系统应验证访问者身份，并将后续操作关联到内部的本人账号。正式登录须包含外部身份验证、回到系统及退出后的访问处理；登录及会话方式见 D-02，外部提供方、账号绑定与最小数据范围见 D-06。
 
@@ -915,9 +915,9 @@ flowchart TD
 
 ### 6.1 外部身份集成
 
-正式系统需具有至少一个外部集成点，本项目拟通过第三方登录完成该要求。外部服务负责提供可验证的身份，系统负责映射内部账号，再以内部成员关系判断活动权限。外部显示名或邮箱不能直接作为活动发起人资格。
+本项目通过 OpenID Connect（OIDC）接入外部身份服务。外部服务负责提供可验证的身份，系统负责映射内部账号，再以内部成员关系判断活动权限。外部显示名或邮箱不能直接作为活动发起人资格。
 
-外部身份提供方、账号绑定与最小数据范围由 D-06 确认，登录方式、有效期和退出机制由 D-02 确认；[身份与邀请提案](api/identity-invitations.md)是候选技术方案。现有联调用身份只供隔离的开发测试环境使用，不计作正式外部登录已经交付。外部服务拒绝或失败时，不建立有效登录，不绕过权限进入活动。
+本地已用 Keycloak 和两个合成账号验证登录、邀请回跳、账号映射、退出与会话到期。部署时的提供方和账号策略按 D-06 确认，会话与邀请期限按 D-02 确认。开发联调身份仅供测试。外部登录失败时，系统不得建立有效会话。详见[身份与邀请方案](api/identity-invitations.md)和[登录验收记录](design/oidc-login-validation.md)。
 
 ### 6.2 输入、文件与数据约束
 
@@ -968,11 +968,11 @@ MySQL 持久化联调用于验证数据保存及重启后的读取，H2 用于�
 | 功能有编号、描述和验收标准 | 第 4 节每个用例的关联需求、操作过程、结果与异常、验收表 |
 | 完整用例图及场景描述 | [系统用例图](12-use-case-diagram.md)、第 3～4 节；UC-12、UC-15、UC-22 展开主要分支 |
 | 性能、安全、可用性与约束 | 第 5～6 节；候选指标仍须按第 8 节评审确认 |
-| 至少一个外部集成点 | 第 6.1 节的第三方身份集成；提供方待选，尚不能作为已交付项 |
+| 至少一个外部集成点 | 第 6.1 节的 OIDC 集成已完成本机联调，部署提供方另定 |
 | 需求追溯矩阵及变更记录 | [追溯矩阵](13-traceability.md)、第 8 节及关联 Issue／PR |
-| 需求评审与 SRS 提交 | 教员逐组评审并签字。通过评审的版本以 SRS v1.0 Release 发布，附变更记录。项目工作基线和课程发布流程见第 8.2 节 |
+| 需求评审与 SRS 提交 | 以 SRS v1.0 归档本组需求规格、用例图与追溯矩阵。版本依据及变更记录见第 8 节 |
 
-课程总要求还包括后续的细化用例活动图、类图、状态图等分析模型，其源文件和正式交付在分析建模阶段维护，本说明书为其提供需求依据。
+[追溯矩阵](13-traceability.md)列出核心用例对应的分析类图、授权状态图、推荐与导出顺序图，便于从需求定位实现和验收证据。
 
 ## 8 待确认事项与版本管理
 
@@ -988,7 +988,7 @@ MySQL 持久化联调用于验证数据保存及重启后的读取，H2 用于�
 | D-03 | 名单纠错入口、汇总粒度、少人数推断风险及撤回时限 | 郭炫君、王子轩；[#7](https://github.com/Jdeciderz23/frame-and-say/issues/7)、[#30](https://github.com/Jdeciderz23/frame-and-say/issues/30)、[#33](https://github.com/Jdeciderz23/frame-and-say/issues/33) | 沿用发起人确认、本人决定和汇总不列拒绝者；不以旧许可绕过最新复核 |
 | D-04 | 未评分如何计入效用、三档评分、个人效用与并列规则，含贪心口径 | 唐独彪；[#12](https://github.com/Jdeciderz23/frame-and-say/issues/12)、[推荐契约](api/recommendation-dto.md) | 3.4 仅列当前原型；区分未评分与 0，保留固定样例及规则版本 |
 | D-05 | 新版写入权限、删除权限、保留期、历史资源、未来容量阈值及删除计数规则 | 周力扬、靳岱泽；[#39](https://github.com/Jdeciderz23/frame-and-say/issues/39)、[#43](https://github.com/Jdeciderz23/frame-and-say/issues/43) | 当前单活动上传上限 100 张继续生效；沿用受保护访问及新版本不继承许可，删除后旧清单整单失效，不暗定保留天数或删除后如何释放名额 |
-| D-06 | 外部身份提供方、账号绑定与最小数据范围 | 郭炫君；[#21](https://github.com/Jdeciderz23/frame-and-say/issues/21)、[身份方案](api/identity-invitations.md) | 保留外部身份验证和内部账号映射目标，联调凭据只用于开发测试；与 D-02 的登录和会话方案共同确认 |
+| D-06 | 外部身份提供方、账号绑定与最小数据范围 | 郭炫君；[#21](https://github.com/Jdeciderz23/frame-and-say/issues/21)、[身份方案](api/identity-invitations.md) | 本机用 Keycloak 验证 OIDC，部署提供方与数据范围另定 |
 | D-07 | 纯算法阈值与测试环境、端到端响应目标、移动设备验证范围 | 唐独彪、王子轩；[#45](https://github.com/Jdeciderz23/frame-and-say/issues/45)、[#46](https://github.com/Jdeciderz23/frame-and-say/issues/46) | 采用第 5 节候选测试办法，保留实际结果，不将候选值写成已达成指标 |
 | D-08 | 调研证据适用性、模块评审及项目基线发布 | 靳岱泽统筹，各模块负责人核对。[#6](https://github.com/Jdeciderz23/frame-and-say/issues/6)、[#19](https://github.com/Jdeciderz23/frame-and-say/issues/19) | 本轮调研按公开资料及已记录的适用范围验收。模块评审与发布依据在 #19 跟踪 |
 | D-09 | 账号恢复及处置记录保留方式 | 郭炫君；[#44](https://github.com/Jdeciderz23/frame-and-say/issues/44) | 明确暂停后拒绝访问和管理员不代签，不扩展成任意查看活动内容 |
@@ -1012,7 +1012,7 @@ D-03～D-05、D-07、D-08 保持原主题；D-01 不再作为现行事项编号�
 
 团队在 [#19](https://github.com/Jdeciderz23/frame-and-say/issues/19) 记录组内评审结论、PR 和对应的仓库提交，作为项目工作基线。开发、分析建模和测试据此按用户故事、用例和验收场景继续推进。
 
-按《第03课－学生讲解项目需求》第 1 页，正式发布课程 SRS v1.0 前，须将教员逐组评审通过及签字记录关联到接受评审的具体版本和仓库提交。组长为该提交创建标签并发布 Release，在发布说明中关联评审记录、需求范围、变更记录、验证依据和延期事项。
+SRS v1.0 以 `srs-v1.0` 标记项目需求基线。发布说明关联需求规格、系统用例图、追溯矩阵、变更记录和验收依据。该版本覆盖 24 条功能需求、24 个用例和 4 项质量要求。应用版本另行编号，网页 ZIP 下载与后续联调进度见 [#115](https://github.com/Jdeciderz23/frame-and-say/issues/115) 和 [#114](https://github.com/Jdeciderz23/frame-and-say/issues/114)。
 
 ### 8.3 变更记录
 
@@ -1020,6 +1020,7 @@ D-03～D-05、D-07、D-08 保持原主题；D-01 不再作为现行事项编号�
 |---|---|---|
 | 初次整理 | 建立 24 条功能需求、4 条非功能需求及验收表，关联用例和追溯矩阵 | [PR #49](https://github.com/Jdeciderz23/frame-and-say/pull/49) |
 | 2026-11-26～2026-11-27 | 重组整体结构，补充业务过程、异常及统一规则；保留原需求编号与核心验收场景；补充 ZIP 准备期间撤回和第 101 张上传边界；统一待决编号并提供历史映射；明确教员评审通过及签字的发布前置条件 | [PR #70](https://github.com/Jdeciderz23/frame-and-say/pull/70) |
-| 2026-11-29 | 本轮调研以已有公开资料验收。组内评审确定后续开发用的工作基线，课程 SRS v1.0 的签字、提交和发布要求见第 8.2 节 | [调研 #6](https://github.com/Jdeciderz23/frame-and-say/issues/6) · [基线 #19](https://github.com/Jdeciderz23/frame-and-say/issues/19) |
+| 2026-11-29 | 本轮调研以已有公开资料验收。组内评审确定后续开发用的工作基线，所用提交为 `08cb434` | [调研 #6](https://github.com/Jdeciderz23/frame-and-say/issues/6) · [基线 #19](https://github.com/Jdeciderz23/frame-and-say/issues/19) |
+| 2026-12-24 · SRS v1.0 | 按项目组实际汇报和验收记录归档需求基线，核对三个增量和 OIDC 联调边界。沿用原编号和验收条件 | [基线 #19](https://github.com/Jdeciderz23/frame-and-say/issues/19) · [项目范围 #20](https://github.com/Jdeciderz23/frame-and-say/issues/20) |
 
-本次使用 Codex 辅助整理和重写，由修订负责人组织核对需求含义、编号与引用；正式需求确认及合并放行按团队评审记录执行。
+Codex 辅助核对需求编号、用例、链接和验证记录。项目版本的依据保存在相关 Issue 与 PR 中。
