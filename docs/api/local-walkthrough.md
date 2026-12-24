@@ -107,14 +107,25 @@ rm "$SMOKE_STATE"
 
 在活动相册中选择分享用途，勾选符合条件的版本后点击「确认最终清单」。展开「已确认清单」可核对用途、版本和名单修订，点击版本链接可打开确认时的照片。刷新页面或更换成员身份后，相册通过 `GET /api/events/{eventId}/confirmed-selections` 重新读取清单。发起人可以核对原始条目，成员只能核对该用途下仍获准的条目。为已选照片上传新版后，原清单导出返回 409；核对新版名单与许可后，发起人可以另行确认一份新清单。
 
-在专用合成活动环境中可运行以下冒烟检查。它创建两张已许可照片和一张清单外的照片，解压比较首次 ZIP 的原图，再撤回第二张照片的群内许可并确认重新下载返回 `409`。
+在隔离的开发环境运行下列检查。使用持久化数据库和照片目录，在仓库根目录执行。脚本通过前端代理创建两场合成活动，成员均通过邀请入组。
+
+- 第一场保留有效清单。四张照片中两张合格，目标从 3 改到 2 后缺口消失。核对活动默认值、已有清单、推荐顺序和 ZIP 内的原图字节。
+- 第二场在确认后撤回一张照片的群内许可。公开发布许可仍然有效，原群内清单在重算前后都应整单拒绝（409），响应不带附件。
 
 ```sh
 EXPORT_STATE=$(mktemp "${TMPDIR:-/tmp}/frame-and-say-export.XXXXXX")
 node --env-file=.env scripts/smoke-reviewed-export.mjs create "$EXPORT_STATE"
 ```
 
-示例 ZIP 位于 `"$EXPORT_STATE.zip"`。使用持久化数据库时，可在重启后执行 `node --env-file=.env scripts/smoke-reviewed-export.mjs verify "$EXPORT_STATE"`，验证同一清单仍拒绝交付。完成后删除状态文件和样例 ZIP。
+首次有效清单的 ZIP 位于 `"$EXPORT_STATE.zip"`。保留状态文件、数据库和照片，重启后端并等到服务就绪，再在同一终端运行第二步。使用 MySQL Compose 时也重启数据库，见[独立环境复验](../design/iteration-test-plan.md)。
+
+```sh
+node --env-file=.env scripts/smoke-reviewed-export.mjs verify "$EXPORT_STATE"
+```
+
+有效清单仍返回原顺序的两张原图，撤回清单仍返回 409。随后脚本上传第一张照片的新版，检查新许可从待确认开始。取得许可后，旧清单仍不可交付，新清单只含新版和未变的第二张原图。成员仍无权导出。
+
+`verify` 会更改活动数据，每个 `create` 结果只用于一轮复验。重跑时从创建临时文件开始。完成后可清理本轮的状态文件和示例 ZIP。
 
 ## 申请删除活动照片
 
