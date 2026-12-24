@@ -80,7 +80,15 @@ docker compose --profile app down
 )
 ```
 
-[导出冒烟脚本](../../scripts/smoke-reviewed-export.mjs) 直接添加开发成员，检查初次 ZIP 与撤回后的拒绝，重启后复查失效清单。最后的 `down` 保留卷。若中途停止，请用输出的项目名运行 `docker compose -p <项目名> --profile app down`，避免操作默认项目。
+[导出冒烟脚本](../../scripts/smoke-reviewed-export.mjs)用两场独立活动验证接口。按日志中的场景编号记录结果，保留被测提交和 CI 链接。
+
+| 阶段 | 核对内容 |
+|---|---|
+| `create` · B1、A1–A4 | 通过邀请入组。第一场核对四候选、目标调整、成员只读与有序 ZIP。第二场只撤回群内许可，核对匿名 401、成员 403、撤回后原清单 409 和重算前后的结果 |
+| `verify` · B2 | 重启后读回推荐和清单。有效清单 200，逐项比较文件名、顺序与原图字节。已撤回的清单仍返回 409 |
+| `verify` · B3、B4 接口 | X 换版后重新核对名单。新许可从待确认开始，获准前后旧清单均返回 409。另行确认后仅交付新版 X 和原 Y，成员仍无法下载 |
+
+`verify` 会上传新版，每次复验均从 `create` 开始。最后的 `down` 保留卷。若中途停止，请用输出的项目名运行 `docker compose -p <项目名> --profile app down`，避免操作默认项目。
 
 B1–B4 还需一次独立的网页验收。沿用上面的隔离设置，在启动后通过网页邀请入组并生成有效清单。保持许可，重启后核对下载，再执行换版与重新确认，完成后才停止该项目。
 
@@ -95,5 +103,5 @@ B1–B4 还需一次独立的网页验收。沿用上面的隔离设置，在启
 - [#36](https://github.com/Jdeciderz23/frame-and-say/issues/36#issuecomment-7832567974)、[#37](https://github.com/Jdeciderz23/frame-and-say/issues/37#issuecomment-7832571264)、[#38](https://github.com/Jdeciderz23/frame-and-say/issues/38#issuecomment-7832575062) 的四候选断言与主线测试一致。A 在 375 px、B 在 390 px 的两个 Chrome 会话完成生成、重算、只读、确认与撤回。导出和越权通过 HTTP 验证。A2 中已有清单不变由推荐集成测试单独验证。B 撤回后，A 返回时隐藏结果，B 看到历史记录。旧清单整单拒绝。打包中撤回由集成测试覆盖。
 - A1–A4 的开发身份检查使用临时同源代理和文件型 H2。另行取得许可并确认两张后，重启后端，清单和 ZIP 原图保持一致。X 换版后旧单仍被拒，新版待确认时无法保存，取得许可并新建清单后可下载正确两张。
 - [OIDC 双会话实测](consent-export.md#验收依据)覆盖 A 下载、B 受限、撤回后拒绝、文件读取失败 503 与恢复重试 200。另由[导出集成测试](../../backend/src/test/java/com/groupphoto/consensus/photo/ReviewedPhotoExportIntegrationTest.java)验证用途隔离。两张照片均允许公开发布时，只撤回一张的群内许可，给原群内清单追加 `?purpose=PUBLIC_POST` 仍返回 409。A6 尚需验证会话过期后的活动恢复。
-- 首轮技术验证已完整覆盖 A1–A4（4/6）。A5 待验，A6 部分执行，均未计入通过数。第二轮尚未在独立 Compose 环境完整执行，不用本地分项结果折算通过率。
+- 首轮技术验证已完整覆盖 A1–A4（4/6）。A5 待验，A6 部分执行，均未计入通过数。第二轮的独立 Compose 接口检查与网页验收分开记录。B4 仍需网页下载证据，B5 仍需在同一候选提交上完成两轮回归。
 - [网页交互方案](https://github.com/Jdeciderz23/frame-and-say/issues/115#issuecomment-7941579207) 待实现与联调。[MySQL 迁移记录](https://github.com/Jdeciderz23/frame-and-say/issues/103#issuecomment-7832581548) 与 [Compose 重启检查](https://github.com/Jdeciderz23/frame-and-say/actions/runs/50250026814/job/154982884636) 单列，文件型 H2 结果仅用于本机复现。
