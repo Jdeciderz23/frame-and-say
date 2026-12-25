@@ -59,9 +59,9 @@
 
 ### 排序与并列规则（[FairSelector](../../backend/src/main/java/com/groupphoto/consensus/recommendation/FairSelector.java)）
 
-![公平推荐选片算法流程图。输入经过硬约束过滤排除未获准照片后，进入贪心 Max-Min 逐张循环，依次按最低成员效用最大、总效用最大和版本 ID 字典序最小选片，最终输出入选序列、脱敏原因与公平指标。](assets/fair-selector-flowchart.svg)
+![公平推荐选片算法流程图。输入经过硬约束过滤排除未获准照片后，进入贪心 Max-Min 逐张循环，依次按最低成员效用最大、总效用最大和版本 ID 字典序最小选片，最终输出入选序列、脱敏原因与公平指标。](assets/fair-selector-flowchart.png)
 
-[放大查看选片算法流程图](assets/fair-selector-flowchart.svg)
+[放大查看选片算法流程图（PNG）](assets/fair-selector-flowchart.png) · [矢量图源（SVG）](assets/fair-selector-flowchart.svg)
 
 成员效用是该成员对入选照片的评分之和，初始为 0。未评分在输入中记为 `null`，求和时按 0 处理。算法逐张选择，先让最低成员效用尽量高，并列时取总效用更高的版本。若仍并列，按版本 ID 的字典序取较小者。同样的输入总能得到相同的顺序，这种贪心选择不保证全局最优。
 
